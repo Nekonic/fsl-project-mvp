@@ -305,8 +305,6 @@ WORDING = (
     "감독하냐? … 최대한 할 수 있게 해놔 제발\" (user-orders #228). 코드, 경로, 명령은 <code>나 <pre> 안에, 출처 인용은 "
     "<q>나 <blockquote> 안이나 따옴표 안에 두면 검사에서 빠집니다."
 )
-THING_WHY = ("이름표 {hits}: 실무 용어(삭제, 변경, 유지, 수정, 추가, 확인, 미확인, 할 일)로 씁니다. 사용자 12-05 \"누가 "
-             "지운것이라는 말을 … ai한테만 들어봤어\".")
 WORD_WHY = ("뜻 없이 쓴 말 {hits}: 사용자가 뜻을 물었던 말입니다(~/.cache/fsl-work/asked-words.txt). 같은 페이지에서 뜻으로 "
             "바꿔 쓰거나 바로 뒤에 풀이를 붙입니다(DECISIONS 2026-11-28 5번).")
 JOIN_WHY = ("줄임말 이음 {hits}: 가운뎃점으로 이은 말과 '-하되' 이음은 풀어서 씁니다(korean-slop \"가운뎃점 줄임말 금지: "
@@ -331,13 +329,12 @@ def visible_text(markup: str, quoted: bool) -> str:
 def wording_problems(markup: str, words: list[str], fragment: bool = False) -> list[str]:
     every = visible_text(markup, quoted=True)
     plain = wording_rules.QUOTED.sub(" ", visible_text(markup, quoted=False))
-    labels = [f"'{label}'" for line in plain.splitlines() if (label := wording_rules.thing_label(line))]
     unexplained = [f"'{word}'" for word in wording_rules.unexplained_words(every, words)]
     joins = [f"'{found}'" for found in wording_rules.joins(plain)]
     korean = fragment or len(wording_rules.HANGUL.findall(every)) >= wording_rules.KOREAN_PAGE
     english = [f"'{sentence[:80]}'" for sentence in wording_rules.english_sentences(plain)] if korean else []
-    return [why.format(hits=shown(hits)) for why, hits in ((THING_WHY, labels), (WORD_WHY, unexplained),
-                                                          (JOIN_WHY, joins), (ENGLISH_WHY, english)) if hits]
+    return [why.format(hits=shown(hits)) for why, hits in ((WORD_WHY, unexplained), (JOIN_WHY, joins),
+                                                          (ENGLISH_WHY, english)) if hits]
 
 
 def wording_verdict(payload: dict) -> str:

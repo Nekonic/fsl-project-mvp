@@ -4,7 +4,7 @@
 
 ## 다른 문서는 무엇을 다루나
 
-| 내용 | 문서 |
+| 내용 | 볼 곳 |
 |---|---|
 | 점수 정의 | `docs/DECISIONS.md` 맨 위 "Scoring"과 "Defence" |
 | 지켜야 할 것, 작업 방식 | `CLAUDE.md` |
@@ -20,10 +20,10 @@
 
 ### 무엇이 어디서 도나
 
-| 부분 | 위치 | 역할 |
+| 부분 | 어디서 | 하는 일 |
 |---|---|---|
 | 플랫폼 | 플랫폼 VM 하나. `compose.yaml`의 서비스 `platform`, `bots`, `postgres`, `elasticsearch`, `collector`(filebeat), `kibana` | API와 콘솔, range 준비, Agent 실행, 기록, 로그 수집 |
-| range | 할당마다 Heat stack 하나. VM 4개 | 공격과 방어를 하는 VM |
+| range | 할당마다 Heat stack 하나. VM 4개 | 공격과 방어가 실제로 일어나는 곳 |
 | `kali` | range의 VM | 공격 박스. 공격 쪽 터미널과 도구, 출발지 주소 |
 | `waf` | range의 VM | nginx와 ModSecurity(CRS). 방어 쪽이 WAF 파일을 고침 |
 | `infra` | range의 VM | edge 라우터와 그 요청 기록, Suricata 센서, 로그 중계, 정상 고객 프로그램 |
@@ -109,9 +109,9 @@
   계정을 넣으면 `400 creator_unseated`임. 관리자는 어느 계정이든 넣을 수 있음.
 - Agent 매치업은 문제가 있어야 함. 없으면 `400 required`임.
 
-### 공격 플레이어와 방어 플레이어의 도구
+### 공격 플레이어와 방어 플레이어가 하는 일
 
-| 역할 | 도구 | 용도 |
+| 쪽 | 도구 | 하는 일 |
 |---|---|---|
 | 공격 | Kali 터미널, 대상 사이트 창, 공격 API | 사이트를 공격하고, 빼낸 값을 loot로 제출 |
 | 방어 | Kibana, WAF 터미널, IDS 터미널, 구성도, 방어 API | WAF 파일과 IDS 룰을 터미널에서 고쳐 공격을 막음 |
@@ -211,7 +211,7 @@ range에 방어로 들어간 사람은 range 화면을 열 수 없으므로, 라
 `platform/`은 5개 단위와 함께 쓰는 모듈 3개로 나뉩니다. `training`은 KYPO의 Training Service를 따른
 이름입니다(`docs/DECISIONS.md` 2026-11-21).
 
-| 단위 | Django 앱 | 기능 | 모델 |
+| 단위 | Django 앱 | 맡는 일 | 모델 |
 |---|---|---|---|
 | `users/` | `users` | 계정, 로그인, 가입, 승인, 비밀번호 변경, 차단, 플레이어 토큰 | `SignInBlock`, `SignInCount`, `DisabledAccount`, `PasswordChangeRequired` |
 | `sandbox/` | `sandbox`(모델 없음) | range: pool, Heat stack, edge, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
@@ -1406,7 +1406,7 @@ flowchart TB
 
 #### range VM 4대
 
-| VM | 역할 |
+| VM | 맡는 일 |
 |---|---|
 | kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀 |
 | infra | 라우터(nftables, 공인 IP 121.134.88.42), 사이트의 TLS를 끝내는 nginx, Suricata 센서(라우터의 `dmz` NIC), log-server, 정상 고객 프로그램 |
@@ -1442,7 +1442,7 @@ flowchart TB
 
 #### 플랫폼 VM의 서비스(`compose.yaml`)
 
-| 서비스(컨테이너) | 역할 |
+| 서비스(컨테이너) | 하는 일 |
 |---|---|
 | `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, 박스 알림 받기(5141/tcp), 모든 타이머(라운드 종료, 판정, 할당 만료, slot 만들기와 지우기) |
 | `bots`(`cr-bots`) | 대기 중인 Agent 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |

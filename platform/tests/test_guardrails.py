@@ -348,9 +348,10 @@ def test_a_wording_slip_in_a_shown_reply_is_told_with_the_next_prompt_and_a_wron
     (tmp_path / "checkout").mkdir()
     shutil.copytree(ROOT / ".claude", tmp_path / "checkout/.claude")
     (tmp_path / "talk.jsonl").write_text(json.dumps({"type": "user", "message": {"content": "go on"}}) + "\n")
+    (tmp_path / "asked-words.txt").write_text("대본\n", encoding="utf-8")
 
-    assert heard(tmp_path, "Stop", last_assistant_message="지킬 곳: `/flag`") == ""
-    assert "지킬 곳" in heard(tmp_path, "UserPromptSubmit")
+    assert heard(tmp_path, "Stop", last_assistant_message="대본에서 이미지가 만들어지는 곳: `bin/bake`") == ""
+    assert "대본" in heard(tmp_path, "UserPromptSubmit")
     assert heard(tmp_path, "UserPromptSubmit") == ""
 
     wrong = heard(tmp_path, "Stop", last_assistant_message="It is at views.py:12.", transcript_path=str(tmp_path / "talk.jsonl"))
