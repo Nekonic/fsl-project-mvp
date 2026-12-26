@@ -214,7 +214,7 @@ export function TryAnswerView({ kind, answer, expect, onPick }: TryAnswerViewPro
   const facts: Array<[string, string]> = [];
   if (answer.status !== null) facts.push([t("staff.wargame.try.status"), String(answer.status)]);
   if (kind === "benign") facts.push([t("staff.wargame.try.answered"), t(answer.answered ? "mark.yes" : "mark.no")]);
-  if (kind === "attack") facts.push([t("staff.wargame.try.lost"), answer.lost.map((one) => one.name).join(", ")]);
+  if (kind === "attack") facts.push([t("staff.wargame.try.lost"), answer.lost.map((one) => one.name).join(", ") || t("mark.no")]);
   if (answer.already_lost.length) facts.push([t("staff.wargame.try.already_lost"), answer.already_lost.map((one) => one.name).join(", ")]);
   if (answer.judge_error) facts.push([t("staff.wargame.try.judge_error"), answer.judge_error]);
   facts.push([t("staff.wargame.try.alerts"), t("staff.wargame.try.count", { count: alerts.reduce((sum, alert) => sum + alert.count, 0) })]);

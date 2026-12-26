@@ -1,5 +1,5 @@
 import type { Schemas } from "../../api/client";
-import { t, tFor, type ShownError, type StringKey } from "../../strings";
+import { t, tFor, type ShownError } from "../../strings";
 import { Button, EditorGroup, Field, FieldNote, Input, Select, Stack } from "../../ui";
 import { textUnder } from "./document";
 
@@ -35,7 +35,7 @@ export interface MissionsEditorProps {
   missions: MissionStep[];
   onMissions: (missions: MissionStep[]) => void;
   errors: ShownError[];
-  label?: StringKey;
+  titled?: boolean;
   at?: string;
 }
 
@@ -65,20 +65,19 @@ function StepRow({ step, index, at, onStep, onRemove, errors }: { step: MissionS
   );
 }
 
-export function MissionsEditor({ missions, onMissions, errors, label = "staff.round.missions", at = "round.missions" }: MissionsEditorProps) {
-  return (
-    <EditorGroup label={t(label)} wide>
-      <Stack gap="sm">
-        {missions.map((step, index) => (
-          <StepRow key={step.key} step={step} index={index} at={at} errors={errors}
-            onStep={(changed) => onMissions(missions.map((one, which) => (which === index ? changed : one)))}
-            onRemove={() => onMissions(missions.filter((_, which) => which !== index))} />
-        ))}
-        <span>
-          <Button small icon="plus" onClick={() => onMissions([...missions, { key: freshKey(missions), name: "", check: "request /" }])}>{t("staff.round.mission_add")}</Button>
-        </span>
-        <FieldNote>{textUnder(errors.filter((error) => error.path === at), at)}</FieldNote>
-      </Stack>
-    </EditorGroup>
+export function MissionsEditor({ missions, onMissions, errors, titled = true, at = "round.missions" }: MissionsEditorProps) {
+  const steps = (
+    <Stack gap="sm">
+      {missions.map((step, index) => (
+        <StepRow key={step.key} step={step} index={index} at={at} errors={errors}
+          onStep={(changed) => onMissions(missions.map((one, which) => (which === index ? changed : one)))}
+          onRemove={() => onMissions(missions.filter((_, which) => which !== index))} />
+      ))}
+      <span>
+        <Button small icon="plus" onClick={() => onMissions([...missions, { key: freshKey(missions), name: "", check: "request /" }])}>{t("staff.round.mission_add")}</Button>
+      </span>
+      <FieldNote>{textUnder(errors.filter((error) => error.path === at), at)}</FieldNote>
+    </Stack>
   );
+  return titled ? <EditorGroup label={t("staff.round.missions")} wide>{steps}</EditorGroup> : steps;
 }
