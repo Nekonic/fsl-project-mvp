@@ -8,7 +8,7 @@ DBA(Defend & Breach Arena)는 동아리 서버를 맡기 전에 웹 공격을 �
 설정이 고치기 전으로 돌아갑니다. 실수가 3회가 되면 방어 실패로 라운드가 끝납니다.
 
 공격하는 사람은 Kali 터미널에서 사이트를 공격합니다. 무엇을 탈취해야 하는지는 문제마다 정해져 있습니다. 예를 들면 회원 계정이나 게시판
-관리자 권한입니다. 라운드가 끝나면 결과 화면에 목표별 탈취 여부가 O와 X로, 탈취 시각과 함께 나옵니다.
+관리자 권한입니다. 라운드가 끝나면 결과 화면에 목표별 공격 성공 여부가 O와 X로, 성공한 시각과 함께 나옵니다.
 
 ![방어 콘솔에서 라운드 로그를 Kibana로 보는 화면](docs/images/defence-console.png)
 
@@ -19,8 +19,8 @@ DBA(Defend & Breach Arena)는 동아리 서버를 맡기 전에 웹 공격을 �
 
 | 번호 | 사이트 | 소프트웨어 | 공격 목표 |
 |---|---|---|---|
-| w1 | 커뮤니티 게시판 | Django, MySQL | 회원 계정 |
-| w2 | 동아리 웹사이트 | WordPress, PHP, MariaDB | 회원 DB, 게시판 관리자 권한, 보안뉴스 사진 |
+| w1 | 커뮤니티 게시판 | Django, MySQL | 회원 계정 유출 |
+| w2 | 동아리 웹사이트 | WordPress, PHP, MariaDB | 회원 DB 유출, 게시판 관리자 권한 획득, 보안뉴스 사진 삭제 |
 
 자기 사이트로 워게임을 만드는 순서는 [워게임 만들기 가이드](docs/WARGAME-GUIDE.md)에 있습니다.
 
@@ -56,20 +56,23 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 | 서비스 | Keystone, Glance, Nova, Placement, Neutron, Heat |
 | 외부 네트워크 | 인터넷에 연결되어 있고, floating IP를 1개 더 만들 수 있음. 없으면 [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)를 보고 만듦 |
 | 컨트롤러 노드 | `openstack` 명령과 `/etc/kolla/admin-openrc.sh`가 있음 |
+| 네트워크 연결 | 컨트롤러 노드와 부원 PC에서 floating IP로, 플랫폼 VM에서 OpenStack public API로 접속할 수 있음 |
 
 동시에 띄울 range 수에 따라 다음 자원이 필요합니다. 플랫폼 VM과, 설치하는 동안 잠시 뜨는 VM까지 더한 값입니다.
 
-| 동시에 띄울 range | VM | vCPU | RAM |
-|---|---|---|---|
-| 2개 | 12 | 13 | 30 GB |
-| 4개 | 20 | 23 | 46 GB |
+| 동시에 띄울 range | VM | vCPU | RAM | compute 노드의 디스크 |
+|---|---|---|---|---|
+| 2개 | 12 | 13 | 30 GB | 390 GB |
+| 4개 | 20 | 23 | 46 GB | 630 GB |
 
 ## 설치
 
 1번과 2번은 OpenStack 컨트롤러 노드의 한 셸(bash)에서, 3번부터는 2번에서 만든 플랫폼 VM에서 실행합니다.
 
-1. 프로젝트와 계정, VM 크기를 정하는 flavor, Ubuntu 이미지를 만듭니다. flavor나 이미지가 이미 있으면 그 줄은 건너뜁니다. 다음은 range
-   2개의 값입니다. range를 4개 띄우려면 quota를 [요구 사항](#요구-사항) 표의 값으로 바꾸고 `m1.large`를 `--vcpus 4`로 만듭니다.
+1. 프로젝트와 계정, VM 크기를 정하는 flavor, Ubuntu 이미지를 만들고, 계정의 접속 정보를 `~/dba-clouds.yaml`에 저장합니다. 명령의 값은
+   range를 동시에 2개 띄우는 기준입니다. 4개를 띄우려면 quota를 `--instances 20 --cores 23 --ram 47104`로, `dba.platform`을
+   `--vcpus 4`로 바꿉니다. `openstack flavor list`와 `openstack image list`에 같은 이름이 있으면 그 flavor나 이미지를 만드는 명령은
+   건너뜁니다. 이미 있는 `m1.medium`의 디스크가 30 GB보다 크면 `dba.small`의 `--disk`를 그 크기로 바꿉니다.
 
    ```bash
    source /etc/kolla/admin-openrc.sh
@@ -78,7 +81,7 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    openstack user create --project fsl-range --password "$PASSWORD" fsl-range
    openstack role add --project fsl-range --user fsl-range member
    openstack quota set --instances 12 --cores 13 --ram 30720 fsl-range
-   openstack flavor create --vcpus 2 --ram 8192 --disk 60 m1.large
+   openstack flavor create --vcpus 2 --ram 8192 --disk 60 dba.platform
    openstack flavor create --vcpus 2 --ram 4096 --disk 30 m1.medium
    openstack flavor create --vcpus 1 --ram 2048 --disk 30 dba.small
    curl -fLO https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
@@ -101,13 +104,19 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    EOF
    ```
 
-2. 같은 셸에서 네트워크와 플랫폼 VM을 만들고, 1번의 계정 파일을 VM에 복사한 뒤 접속합니다. `EXTERNAL`은 외부 네트워크의 이름으로
-   바꿉니다.
+2. 외부 네트워크의 이름을 확인해 `EXTERNAL`에 넣습니다.
+
+   ```bash
+   openstack network list --external
+   EXTERNAL=<외부 네트워크 이름>
+   ```
+
+   같은 셸에서 네트워크와 플랫폼 VM을 만들고, `~/dba-clouds.yaml`을 VM에 복사한 뒤 접속합니다. 22번은 ssh, 8000번은 DBA 웹 화면,
+   2222번은 Agent가 Kali에 ssh로 접속하는 포트입니다.
 
    ```bash
    unset ${!OS_*}
    export OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml OS_CLOUD=fsl-range
-   EXTERNAL=provider
    openstack network create dba
    openstack subnet create --network dba --subnet-range 10.20.0.0/24 --dns-nameserver 8.8.8.8 dba
    openstack router create --external-gateway $EXTERNAL dba
@@ -116,7 +125,7 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    for PORT in 22 8000 2222; do openstack security group rule create --proto tcp --dst-port $PORT dba; done
    ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/dba
    openstack keypair create --public-key ~/.ssh/dba.pub dba
-   openstack server create --image ubuntu-24.04 --flavor m1.large --network dba \
+   openstack server create --image ubuntu-24.04 --flavor dba.platform --network dba \
      --security-group dba --key-name dba --wait dba
    ADDRESS=$(openstack floating ip create $EXTERNAL -f value -c floating_ip_address)
    openstack server add floating ip dba $ADDRESS
@@ -126,11 +135,8 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    ssh -i ~/.ssh/dba ubuntu@$ADDRESS
    ```
 
-3. `tmux`를 열고 그 안에서 저장소를 받습니다. ssh 접속이 끊기면 다시 접속해 `tmux attach`를 실행합니다.
-
-   ```bash
-   tmux
-   ```
+3. 5번과 6번은 오래 걸리므로 ssh 접속이 끊겨도 계속 실행되도록 `tmux`를 실행합니다. 접속이 끊기면 2번의 마지막 명령으로 다시 접속해
+   `tmux attach`를 실행합니다. `tmux` 안에서 Python 패키지 관리자 uv를 설치하고 저장소를 클론합니다.
 
    ```bash
    curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -157,8 +163,9 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    uv run bin/bake wargames/w1/image
    ```
 
-   동아리 사이트 파일 `site.tar.gz`를 받은 사람은 VM의 홈 폴더에 올리고 `uv run bin/bake wargames/w2/image ~/site.tar.gz`도
-   실행합니다. 받지 않았으면 w2 없이 설치합니다.
+   w2의 이미지에는 저장소에 없는 `site.tar.gz`가 필요합니다. 저장소 관리자에게 받은 파일이 있으면 컨트롤러 노드에서
+   `scp -i ~/.ssh/dba site.tar.gz ubuntu@<주소>:`로 복사하고, 플랫폼 VM에서 `uv run bin/bake wargames/w2/image ~/site.tar.gz`를
+   실행합니다. 파일이 없으면 6번으로 넘어갑니다.
 
 6. DBA를 띄웁니다. 1시간쯤 걸립니다.
 
@@ -166,38 +173,43 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    uv run bin/cloud up
    ```
 
-   끝나면 `the range is ready; the platform is at http://<주소>:8000/`이 나옵니다. 오류가 나오면 고치고 같은 명령을 다시 실행합니다.
+   끝나면 `the range is ready; the platform is at http://<주소>:8000/`이 나옵니다. 오류로 멈추면 [트러블슈팅](#트러블슈팅)을 보고
+   원인을 해결한 뒤 같은 명령을 다시 실행합니다.
 
 7. 브라우저에서 6번에 나온 주소를 열고 `admin` / `123456`으로 로그인한 뒤, 상단 메뉴에서 비밀번호를 바꿉니다. AI Agent를 쓰려면
    [Agent 토큰](#agent-토큰)을 넣습니다.
 
 ## 사용법
 
-1. 부원이 `/signup`에서 가입하면 관리자가 관리자 메뉴의 계정 화면에서 승인합니다. 관리자가 직접 계정을 추가할 수도 있습니다.
-2. 메인 화면에서 문제를 고르고 range 열기를 누릅니다.
-3. 대전 방식과 역할(공격, 방어)을 고르고 시작합니다. 1:1은 상대가 메인 화면에서 참여해야 시작할 수 있습니다.
-4. 방어하는 사람은 왼쪽 메뉴에서 Kibana, WAF, IDS를 엽니다. WAF와 IDS는 터미널입니다. 설정을 고친 뒤 문법을 검사하고 적용합니다.
+1. 관리자가 문제를 만들어 공개합니다. 관리자 메뉴의 워게임 화면에서 w1을 열고
+   [워게임 만들기 가이드의 4장](docs/WARGAME-GUIDE.md#4-문제-만들기와-직접-해보기)을 따라 합니다.
+2. 부원이 `/signup`에서 가입하면 관리자가 관리자 메뉴의 계정 화면에서 승인합니다. 관리자가 직접 계정을 추가할 수도 있습니다.
+3. 메인 화면에서 문제를 고르고 **range 열기**를 누릅니다.
+4. 대전 방식과 역할(공격, 방어)을 고르고 시작합니다. 1:1은 상대가 메인 화면에서 참여해야 시작할 수 있습니다.
+5. 방어하는 사람은 왼쪽 메뉴에서 **Kibana**, **WAF**, **IDS**를 엽니다. WAF와 IDS는 터미널입니다. 다음 파일을 고친 뒤 문법을 검사하고
+   적용합니다.
 
-   | 설정 | 문법 검사 | 적용 |
-   |---|---|---|
-   | WAF | `sudo nginx -t` | `sudo nginx -s reload` |
-   | IDS | `sudo suricata -T` | `sudo suricatasc -c reload-rules` |
+   | 설정 | 파일 | 문법 검사 | 적용 |
+   |---|---|---|---|
+   | WAF | `/etc/nginx/modsecurity/crs/crs-setup.conf` | `sudo nginx -t` | `sudo nginx -s reload` |
+   | IDS | `/var/lib/suricata/rules/local.rules` | `sudo suricata -T` | `sudo suricatasc -c reload-rules` |
 
-5. 공격하는 사람은 왼쪽 메뉴의 Kali에서 공격하고, 빼낸 데이터를 탈취 데이터에 붙여 넣고 제출을 누릅니다.
-6. 라운드가 끝나면 결과 화면이 열립니다. 지난 결과는 내 기록 메뉴에서 다시 봅니다.
+6. 공격하는 사람은 왼쪽 메뉴의 **Kali**에서 공격합니다. 빼낸 계정이 담긴 sqlmap 표나 CSV, 또는 플래그를 **탈취 데이터** 화면에 붙여 넣고
+   **제출**을 누릅니다.
+7. 라운드가 끝나면 결과 화면이 열립니다. 지난 결과는 **내 기록** 메뉴에서 다시 봅니다.
 
-## 문제 해결
+## 트러블슈팅
 
 플랫폼 VM의 `/opt/cr`에서 실행합니다.
 
 | 증상 | 해결 |
 |---|---|
-| `bin/bake`나 `bin/cloud`가 오류로 멈춤 | 마지막 줄에 나온 이유를 고치고 같은 명령을 다시 실행함 |
-| `Quota exceeded`가 나옴 | 컨트롤러 노드에서 관리자로 `openstack quota set`을 실행해 [요구 사항](#요구-사항) 표의 값으로 늘림 |
-| `No valid host was found`가 나옴 | compute 노드의 자원이 모자람. `sed -i 's/max_ranges: .*/max_ranges: 2/' deploy/openstack/cloud.yaml`로 동시에 띄울 range 수를 줄이고 `uv run bin/cloud up`을 실행함 |
-| range가 만들어지지 않음 | 관리자 메뉴의 range 화면에서 이유를 보고, 고친 뒤 다시 만들기를 누름 |
+| `bin/bake`나 `bin/cloud`가 오류로 멈춤 | 마지막 줄에 나온 원인을 해결하고 같은 명령을 다시 실행함 |
+| `Quota exceeded`가 나옴 | 컨트롤러 노드의 새 셸에서 `source /etc/kolla/admin-openrc.sh`를 실행하고, 설치 1번의 `openstack quota set` 명령으로 quota를 늘림 |
+| `No valid host was found`가 나옴 | compute 노드의 자원이 모자람. `deploy/openstack/cloud.yaml`의 `max_ranges`를 동시에 띄우던 range 수보다 작게 바꾸고 `uv run bin/cloud up`을 실행함. range 2개로 설치했으면 1로 바꿈 |
+| range가 만들어지지 않음 | 관리자 메뉴의 range 화면에서 원인을 확인하고, 해결한 뒤 **다시 만들기**를 누름 |
 | DBA 웹 화면이 열리지 않음 | `sudo docker logs cr-platform`에서 오류를 확인함 |
-| 플랫폼 VM에 ssh 접속이 안 됨 | 컨트롤러 노드에서 `OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml openstack --os-cloud fsl-range server reboot --hard dba`를 실행함. 그래도 안 되면 [플랫폼 VM이 망가졌을 때](#플랫폼-vm이-망가졌을-때)를 따름 |
+| 플랫폼 VM에 ssh 접속이 안 됨 | 컨트롤러 노드에서 `OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml openstack --os-cloud fsl-range server reboot --hard dba`를 실행함. 그래도 안 되면 [플랫폼 VM 장애 복구](#플랫폼-vm-장애-복구)를 따름 |
 | 라운드의 로그가 Kibana에 나오지 않음 | `df -h /`의 사용량이 90%를 넘었으면 `sudo docker image prune -a`로 쓰지 않는 이미지를 지움 |
 | 상대 Agent가 멈춰서 라운드가 끝남 | `sudo docker logs cr-bots`에 `401`이나 `OAuth token`이 있으면 [Agent 토큰](#agent-토큰)을 새로 넣음 |
 
@@ -205,33 +217,31 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 
 ## 운영
 
-플랫폼 VM의 `/opt/cr`에서 실행합니다.
+컨트롤러 노드에서 `ssh -i ~/.ssh/dba ubuntu@<주소>`로 플랫폼 VM에 접속하고 `/opt/cr`에서 실행합니다. `<주소>`는 플랫폼 VM의 floating
+IP입니다. 컨트롤러 노드에서 `OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml openstack --os-cloud fsl-range floating ip list`로 확인합니다.
 
-| 할 일 | 명령 | DBA 접속이 끊기는 시간 |
+| 설명 | 명령 | 서비스 중단 시간 |
 |---|---|---|
 | `deploy/openstack/cloud.yaml`에서 바꾼 값 적용 | `uv run bin/cloud up` | 1분 |
 | 최신 버전으로 바꾸기 | `git checkout dev && git pull && uv run bin/cloud up` | 1분 |
-| 정한 버전으로 바꾸기 | `git fetch --tags && git checkout <태그> && uv run bin/cloud up` | 1분 |
 | 새 워게임의 이미지 만들기 | `uv run bin/bake <폴더>` | 없음 |
 | 데이터를 `backups/`에 백업하고 range를 모두 지운 뒤 DBA 멈추기 | `uv run bin/cloud down` | `up`을 다시 할 때까지 |
 
-range를 쓰는 사람이 있으면 `up`과 `down`이 그 range를 알려 주고 멈춥니다. 메시지에 `git checkout` 명령이 나오면 실행하고, 관리자
-메뉴의 range 화면에서 range가 모두 반납됐는지 확인한 뒤 처음부터 다시 실행합니다.
+사용 중인 range가 있으면 `up`과 `down`은 그 range를 출력하고 멈춥니다. 관리자 메뉴의 range 화면에서 range가 모두 반납됐는지 확인하고
+같은 명령을 다시 실행합니다. `up`은 `bin/bake`가 이미지를 만드는 데 쓰는 VM도 지우므로, `bin/bake`가 끝난 뒤에 실행합니다.
 
-`up`은 `bin/bake`가 이미지를 만드는 데 쓰는 VM도 지우므로, `bin/bake`가 끝난 뒤에 실행합니다.
-
-DBA를 완전히 지우려면 `down`이 끝난 뒤 컨트롤러 노드에서 다음 명령을 실행합니다. 첫 줄은 백업을 `~/backups`로 복사합니다.
+플랫폼 VM까지 지우려면 `down`이 끝난 뒤 컨트롤러 노드에서 다음 명령을 실행합니다. 첫 줄은 백업을 `~/backups`로 복사합니다.
 
 ```bash
 ssh -i ~/.ssh/dba ubuntu@<주소> "sudo tar -C /opt/cr -c backups" | tar -xC ~
-export OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml
-openstack --os-cloud fsl-range server delete dba
+OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml openstack --os-cloud fsl-range server delete dba
 ```
 
-### 매달 점검
+### 월간 점검
 
-1. `systemctl --failed`에 `cr-`로 시작하는 줄이 없어야 합니다.
-2. `sudo ls -lt /var/backups/cr | head`에 오늘이나 어제 백업이 있어야 합니다.
+1. `systemctl --failed`에 `cr-`로 시작하는 서비스가 나오면 `sudo journalctl -u <서비스 이름>`으로 원인을 확인합니다.
+2. `sudo ls -lt /var/backups/cr | head`로 마지막 백업 날짜를 확인합니다. 어제보다 오래됐으면 `sudo systemctl start cr-backup.service`로
+   백업하고, 실패하면 `sudo journalctl -u cr-backup.service`를 봅니다.
 3. `df -h /`의 사용량이 80%를 넘으면 `sudo docker image prune -a`를 실행합니다.
 4. `/var/run/reboot-required` 파일이 있으면, range를 쓰는 사람이 없을 때 `sudo reboot`을 실행합니다.
 
@@ -253,35 +263,35 @@ AI Agent를 쓰려면 Claude 구독 계정의 토큰이 필요합니다. 토큰�
    sudo docker compose -f /opt/cr/compose.yaml restart bots
    ```
 
-4. Agent를 상대로 방어 라운드를 시작해 공격이 들어오는지 봅니다.
+4. Agent를 상대로 방어 라운드를 시작하고 Kibana에서 공격 요청을 확인합니다. 요청이 없으면 `sudo docker logs cr-bots`에 `401`이나
+   `OAuth token`이 있는지 보고, 있으면 토큰을 다시 넣습니다.
 
 ## 백업과 복원
 
-플랫폼 VM은 매일 04:00에 계정, 문제, 워게임, 라운드 결과를 `/var/backups/cr`에 백업하고 14일 동안 보관합니다. 백업 1회는 이름에 같은
-시각이 붙은 파일 여러 개입니다.
+플랫폼 VM은 매일 04:00에 계정, 문제, 워게임, 라운드 결과를 `/var/backups/cr`에 백업하고 14일 동안 보관합니다. 백업할 때마다 `store-`,
+`probes-`, `keys-`로 시작하고 같은 시각이 붙은 파일이 생깁니다. 다른 곳으로 옮길 때는 시각이 같은 파일을 모두 옮깁니다.
 
-플랫폼 VM이 망가지면 백업도 함께 없어집니다. 컨트롤러 노드에서 다음 명령을 매일 실행해 마지막 백업을 복사해 둡니다. 비밀번호 해시가 들어
-있으니 다른 사람이 읽지 못하게 합니다.
+플랫폼 VM이 망가지면 백업도 함께 없어집니다. 컨트롤러 노드에서 `mkdir -p -m 700 ~/dba-backups`를 실행하고, `crontab -e`로 다음 2줄을
+추가해 마지막 백업과 `cloud.yaml`을 매일 복사합니다.
 
-```bash
-mkdir -p -m 700 ~/dba-backups
-ssh -i ~/.ssh/dba ubuntu@<주소> "sudo sh -c 'cd /var/backups/cr && ls -t | head -4 | tar -cT -'" | tar -xC ~/dba-backups
+```text
+0 5 * * * ssh -i ~/.ssh/dba ubuntu@<주소> "sudo sh -c 'cd /var/backups/cr && ls -t | head -4 | tar -cT -'" | tar -xC ~/dba-backups
+0 5 * * * scp -q -i ~/.ssh/dba ubuntu@<주소>:/opt/cr/deploy/openstack/cloud.yaml ~/dba-cloud.yaml
 ```
 
-지금 바로 백업하려면 플랫폼 VM에서 `sudo systemctl start cr-backup.service`를 실행합니다.
+### 백업 복원
 
-### 백업으로 되돌리기
-
-플랫폼 VM에서 실행합니다. `store-…pgdump`는 되돌릴 백업의 파일 이름으로 바꿉니다.
+플랫폼 VM의 `/opt/cr`에서 실행합니다. 지금 있는 계정, 문제, 워게임, 라운드 결과가 모두 백업 시점의 데이터로 바뀌므로 먼저
+`sudo systemctl start cr-backup.service`로 백업합니다. 백업 파일은 `sudo ls /var/backups/cr`로 확인하고, `<파일 이름>`에 `store-`로 시작하는
+이름을 넣습니다.
 
 ```bash
-cd /opt/cr
 sudo docker compose stop platform
-sudo CR_CERTIFICATES_EXEC="bash -s" bin/backup --restore /var/backups/cr/store-20261215T040000+0900.pgdump
+sudo bin/backup --restore /var/backups/cr/<파일 이름>
 sudo docker compose start platform
 ```
 
-### 플랫폼 VM이 망가졌을 때
+### 플랫폼 VM 장애 복구
 
 VM을 새로 만들고 복사해 둔 마지막 백업을 넣습니다. 마지막 백업 뒤에 생긴 데이터는 복원되지 않습니다.
 
@@ -291,7 +301,7 @@ VM을 새로 만들고 복사해 둔 마지막 백업을 넣습니다. 마지막
    export OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml OS_CLOUD=fsl-range
    ADDRESS=192.0.2.20
    openstack server delete --wait dba
-   openstack server create --image ubuntu-24.04 --flavor m1.large --network dba \
+   openstack server create --image ubuntu-24.04 --flavor dba.platform --network dba \
      --security-group dba --key-name dba --wait dba
    openstack server add floating ip dba $ADDRESS
    ssh-keygen -R $ADDRESS
@@ -301,14 +311,17 @@ VM을 새로 만들고 복사해 둔 마지막 백업을 넣습니다. 마지막
    ssh -i ~/.ssh/dba ubuntu@$ADDRESS
    ```
 
-2. 플랫폼 VM에서 설치 3번과 4번을 다시 합니다. `SITE_DOMAIN`은 전과 같은 도메인으로 적습니다.
-3. 컨트롤러 노드에서 백업을 플랫폼 VM으로 복사합니다.
+2. 플랫폼 VM에서 설치 3번을 다시 합니다.
+3. 컨트롤러 노드에서 복사해 둔 백업과 `cloud.yaml`을 플랫폼 VM으로 복사합니다.
 
    ```bash
-   scp -i ~/.ssh/dba -r ~/dba-backups ubuntu@<주소>:/opt/cr/backups
+   ssh -i ~/.ssh/dba ubuntu@<주소> mkdir -p /opt/cr/backups
+   scp -i ~/.ssh/dba ~/dba-backups/* ubuntu@<주소>:/opt/cr/backups/
+   scp -i ~/.ssh/dba ~/dba-cloud.yaml ubuntu@<주소>:/opt/cr/deploy/openstack/cloud.yaml
    ```
 
-4. 플랫폼 VM의 `/opt/cr`에서 `uv run bin/cloud up`을 실행하고 [Agent 토큰](#agent-토큰)을 다시 넣습니다.
+4. 플랫폼 VM의 `/opt/cr`에서 `uv run bin/cloud up`을 실행합니다. `up`이 `/opt/cr/backups`의 백업을 복원합니다. 끝나면
+   [Agent 토큰](#agent-토큰)을 다시 넣습니다.
 
 ## 문서
 

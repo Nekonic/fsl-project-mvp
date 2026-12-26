@@ -41,12 +41,16 @@ fi
 
 packages="docker.io docker-compose-v2 chrony certbot"
 tries=0
-until dpkg -s $packages > /dev/null 2>&1; do
+export DEBIAN_FRONTEND=noninteractive
+until states="$(dpkg-query -W -f '${db:Status-Status}\n' $packages 2> /dev/null)" &&
+  ! echo "$states" | grep -qvx installed; do
   tries=$((tries + 1))
   [ "$tries" -le 10 ] || { echo "apt-get did not install $packages in 10 tries" >&2; exit 1; }
   [ "$tries" = 1 ] || sleep 15
+  dpkg --configure -a || true
   apt-get update -q || true
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=600 $packages || true
+  apt-get install -f -y -q -o DPkg::Lock::Timeout=600 || true
+  apt-get install -y -q -o DPkg::Lock::Timeout=600 $packages || true
 done
 usermod -aG docker ubuntu
 

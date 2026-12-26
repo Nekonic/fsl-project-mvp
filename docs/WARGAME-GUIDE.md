@@ -29,40 +29,33 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상에 다음 서비스가 있어
 | 베이스 이미지 | Glance에 `ubuntu-24.04`가 `active` |
 | flavor | `dba.small`(1 vCPU, RAM 2 GB, 디스크 30 GB) |
 | 네트워크 | 인터넷으로 나가는 네트워크. 이미지를 만드는 VM이 여기서 패키지를 받음 |
-| 보안 그룹 | `cr-bake`. 개발 VM이 있는 서브넷에서 22번 포트로 들어오는 접속을 허용함 |
 | 남은 quota | 이미지를 만들 때 VM 1대, 점검할 때 VM 4대(모두 `dba.small`이면 4 vCPU, RAM 8 GB) |
 
-### DBA와 개발 VM
+### DBA
 
-- DBA가 설치되어 있고 관리자 계정으로 로그인됩니다. 설치 순서는 [README](../README.md#설치)에 있습니다.
-- 개발 VM이 있습니다. 개발 VM은 DBA와 같은 OpenStack 프로젝트에 띄운 Ubuntu VM이고, 이미지를 만드는 명령을 여기서 실행합니다. DBA를
-  설치할 때 README의 설치 5번에서 만든 VM을 그대로 씁니다. 지웠으면 5번을 다시 합니다.
-- 개발 VM의 홈 폴더에 이 저장소(`~/fsl-project-mvp`)와 `uv`가 있습니다.
-- 개발 VM에 파일 3개가 있습니다. `~/fsl-project-mvp/deploy/openstack/cloud.yaml`, `~/.config/openstack/clouds.yaml`,
-  `~/.ssh/fsl_claude`입니다. README의 설치 5번이 이 파일들을 복사합니다.
+DBA가 설치되어 있고 관리자 계정으로 로그인됩니다. 설치 순서는 [README](../README.md#설치)에 있습니다. 이미지는 플랫폼 VM의 `/opt/cr`에서
+만들고, 접속하는 방법은 README의 [운영](../README.md#운영)에 있습니다.
 
 ### 확인
 
-개발 VM에서 실행합니다.
+플랫폼 VM에서 실행합니다.
 
 ```bash
-cd ~/fsl-project-mvp
+cd /opt/cr
 export OS_CLOUD=fsl-range
-ls deploy/openstack/cloud.yaml ~/.config/openstack/clouds.yaml ~/.ssh/fsl_claude
+ls deploy/openstack/cloud.yaml ~/.config/openstack/clouds.yaml
 uv run openstack catalog list -f value -c Name
 uv run openstack image show ubuntu-24.04 -f value -c status
 uv run openstack flavor show dba.small -f value -c name
-uv run openstack security group show cr-bake -f value -c name
 uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|ram'
 ```
 
 | 명령 | 예상 출력 |
 |---|---|
-| `ls` | 파일 3개의 이름. `No such file`이 나오면 README의 설치 5번을 다시 함 |
+| `ls` | 파일 2개의 이름. `No such file`이 나오면 README의 설치 2번부터 4번까지를 다시 함 |
 | `catalog list` | `keystone`, `glance`, `nova`, `placement`, `neutron`, `heat`가 모두 있음 |
 | `image show` | `active` |
 | `flavor show` | `dba.small` |
-| `security group show` | `cr-bake`. `No SecurityGroup found`가 나오면 [1.4](#14-binbake)의 명령으로 만듦 |
 | `limits show` | `instances`에서 `instances_used`를 뺀 값이 4 이상, `total_cores`에서 `total_cores_used`를 뺀 값이 4 이상, `total_ram`에서 `total_ram_used`를 뺀 값이 8192 이상 |
 
 서비스, 베이스 이미지, flavor가 없으면 OpenStack 관리자에게 README의 [요구 사항](../README.md#요구-사항)과 설치 1번대로 준비해 달라고
@@ -73,7 +66,7 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
 상품 목록만 있는 작은 쇼핑몰로 문제를 만듭니다. 주소의 `sort` 값이 SQL에 그대로 들어가므로, 공격자는 SQL 인젝션으로 회원의
 비밀번호 해시를 빼낼 수 있습니다. 순서를 익히려고 만든 사이트이므로 공개한 채로 두지 말고 연습이 끝나면 지웁니다.
 
-1번부터 5번까지는 개발 VM에서, 6번부터는 브라우저에서 합니다. 다 만들면 폴더는 다음과 같습니다.
+1번부터 5번까지는 플랫폼 VM에서, 6번부터는 브라우저에서 합니다. 다 만들면 폴더는 다음과 같습니다.
 
 ```text
 ~/my-shop/
@@ -118,7 +111,7 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
    INSERT INTO users VALUES (3,'user2','800befb1d39b090270e00dc150fd08e7f02d4f6c84cd844493bdee60190c4bf3');
    ```
 
-3. 설치 명령인 `~/my-shop/install.sh`를 씁니다. 개발 VM에서 직접 실행하지 않습니다. 5번의 명령이 이미지를 만들 VM을 따로 띄우고, `my-shop`
+3. 설치 명령인 `~/my-shop/install.sh`를 씁니다. 플랫폼 VM에서 직접 실행하지 않습니다. 5번의 명령이 이미지를 만들 VM을 따로 띄우고, `my-shop`
    폴더를 올린 뒤 폴더 안에서 `install.sh`를 root로 한 번 실행합니다.
 
    ```bash
@@ -161,7 +154,7 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
 5. 이미지를 만듭니다. 저장소 폴더에서 실행하고, 끝에는 1번에서 만든 폴더를 적습니다. 9분 걸렸습니다(2026-12-26).
 
    ```bash
-   cd ~/fsl-project-mvp
+   cd /opt/cr
    uv run bin/bake ~/my-shop
    ```
 
@@ -230,7 +223,7 @@ values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT user
 
 | 단계 | 작업 | 위치 |
 |---|---|---|
-| 1 | 이미지 만들기 | 프로젝트 안의 VM(개발 VM) |
+| 1 | 이미지 만들기 | 플랫폼 VM |
 | 2 | 워게임 만들기와 보내 보기 | 관리자 화면의 워게임 |
 | 3 | 점검 | 관리자 화면에서 연 워게임의 점검 탭 |
 | 4 | 문제 만들기, 직접 해보기, 연습한 워게임 지우기 | 관리자 화면에서 연 워게임의 문제 탭, 플랫폼 VM |
@@ -275,6 +268,7 @@ values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT user
 | `values` | 노리는 데이터를 한 줄에 하나씩 `이름 값`으로 찍는 명령. 컨테이너 사이트에서는 `compose.yaml`이 있는 폴더에서 돎 | 없음 |
 | `port` | 사이트가 받는 포트 | 80 |
 | `base` | 처음 이미지의 Glance 이름 | `ubuntu-24.04` |
+| `base_url`, `base_sha256` | `base`가 Glance에 없을 때 `bin/bake`가 받아서 올릴 파일의 주소와 SHA-256. 둘을 함께 적음 | 없음 |
 | `user` | 처음 이미지의 로그인 계정 | `ubuntu` |
 | `flavor` | 이미지를 만드는 VM의 크기 | `cloud.yaml`의 `compute.flavors.target` |
 
@@ -361,23 +355,8 @@ DB 계정은 이 기록과 trigger를 고칠 수 없습니다.
 
 ### 1.4 bin/bake
 
-`bin/bake`는 플랫폼과 같은 OpenStack 프로젝트의 VM에서, 저장소 폴더로 들어가 돌립니다. 이미지를 만들 VM을 같은 네트워크에
-새로 띄우고 ssh로 들어가기 때문입니다. `bin/bake`를 돌리는 VM에는 다음이 있어야 합니다. `openstack` 명령은 `uv run`이 함께
-설치합니다.
-
-- 인터넷으로 나가는 네트워크
-- `bin/cloud init`이 만든 `deploy/openstack/cloud.yaml`
-- `cloud.yaml`의 `keys.key_file`에 적힌 ssh 키
-- `cloud.yaml`의 `cloud`에 적힌 이름의 계정이 든 `~/.config/openstack/clouds.yaml`
-
-프로젝트마다 한 번, 22번 포트를 여는 보안 그룹 `cr-bake`를 만듭니다. `10.20.0.0/24` 자리에는 이 VM이 있는 서브넷을
-적습니다.
-
-```bash
-export OS_CLOUD=fsl-range
-uv run openstack security group create cr-bake
-uv run openstack security group rule create --proto tcp --dst-port 22 --remote-ip 10.20.0.0/24 cr-bake
-```
+`bin/bake`는 플랫폼 VM의 `/opt/cr`에서 실행합니다. 이미지를 만들 VM을 플랫폼 VM과 같은 네트워크에 띄우고 ssh로 접속합니다. ssh 키
+`~/.ssh/cr-bake`, 키페어와 보안 그룹 `cr-bake`가 없으면 `bin/bake`가 만듭니다.
 
 이미지를 만듭니다. 둘째 줄은 저장소에 없는 파일을 함께 주는 예입니다.
 
@@ -407,7 +386,7 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 이미지 이름은 폴더 이름에 날짜와 시각을 붙인 이름입니다. 폴더가 git 저장소 안에 있으면 그 커밋이 이미지의 `commit`
 속성에 남고, 커밋하지 않은 변경이 있으면 끝에 `-dirty`가 붙습니다.
 
-중간에 실패하면 이유를 찍고 VM을 남겨 둡니다. `cloud.yaml`의 ssh 키로 들어가 원인을 봅니다. 6번에서 멈췄으면 키가 이미
+중간에 실패하면 이유를 찍고 VM을 남겨 둡니다. `~/.ssh/cr-bake` 키로 들어가 원인을 봅니다. 6번에서 멈췄으면 키가 이미
 지워졌으므로 `uv run openstack server reboot --wait bake-<이미지 이름>`으로 재부팅한 뒤 들어갑니다. 다 봤으면 지웁니다. `bin/cloud up`도 이 VM을 지우므로, 이미지를 만드는 동안에는
 `bin/cloud up`을 돌리지 않습니다.
 
@@ -819,10 +798,10 @@ range를 열고 range 화면으로 갑니다. 내가 연 그 워게임의 range�
 
 이 가이드를 따라 해 보느라 만든 워게임처럼 관리자 계정과 Agent만 라운드를 한 워게임은 플랫폼 VM에서 통째로 지울 수
 있습니다. 그 워게임의 버전, 문제, range 할당, 라운드와 라운드 기록, 이벤트, probes 폴더가 모두 지워지고
-번호가 다시 빕니다. 먼저 그 워게임의 range를 모두 반납합니다. 키는 `cloud.yaml`의 `keys.key_file`입니다.
+번호가 다시 빕니다. 먼저 그 워게임의 range를 모두 반납하고 플랫폼 VM에서 실행합니다.
 
 ```bash
-ssh -i ~/.ssh/fsl_claude ubuntu@<플랫폼 VM 주소> 'sudo docker exec -u cr cr-platform python manage.py remove_scratch_wargame w3'
+sudo docker exec -u cr cr-platform python manage.py remove_scratch_wargame w3
 ```
 
 지우면 `removed w3 (versions 2, problems 1, ...) and its probes folder; the next new wargame takes w3`가 나옵니다.
@@ -833,7 +812,7 @@ ssh -i ~/.ssh/fsl_claude ubuntu@<플랫폼 VM 주소> 'sudo docker exec -u cr cr
 확인:
 
 ```bash
-ssh -i ~/.ssh/fsl_claude ubuntu@<플랫폼 VM 주소> 'sudo docker exec -u cr cr-platform ls /data/probes'
+sudo docker exec -u cr cr-platform ls /data/probes
 ```
 
 관리자 화면의 워게임 목록과 이 폴더 목록에 그 번호가 없으면 됩니다.
@@ -842,8 +821,8 @@ ssh -i ~/.ssh/fsl_claude ubuntu@<플랫폼 VM 주소> 'sudo docker exec -u cr cr
 
 | 증상 | 원인 | 해결 |
 |---|---|---|
-| `bin/bake`가 `did not become ACTIVE in 3 attempts`로 끝남 | 빈 인스턴스가 없거나, `image.yaml`의 `base`가 Glance에 없거나, 보안 그룹 `cr-bake`나 `cloud.yaml`의 `keys.key_name` 키페어가 없음 | 뒤에 나온 OpenStack의 오류를 보고 고침 |
-| `bin/bake`가 `gave no ssh in 900 s`로 끝남 | 보안 그룹 `cr-bake`가 이 VM의 주소를 받지 않음, `image.yaml`의 `user`가 처음 이미지의 계정이 아님, VM이 부팅하지 못함 | `openstack console log show bake-<이미지 이름>` |
+| `bin/bake`가 `did not become ACTIVE in 3 attempts`로 끝남 | 빈 인스턴스가 없거나, compute 노드에 VM을 띄울 자원이 없음 | 뒤에 나온 OpenStack의 오류를 보고 고침 |
+| `bin/bake`가 `gave no ssh in 900 s`로 끝남 | `image.yaml`의 `user`가 처음 이미지의 계정이 아님, VM이 부팅하지 못함 | `openstack console log show bake-<이미지 이름>` |
 | `bin/bake`가 `did not become ACTIVE`와 `No valid host`로 끝남 | 클라우드에 VM을 띄울 자리가 없음 | 관리자 화면의 range에서 쓰지 않는 range를 반납하거나 워게임의 대기 range를 0으로 바꾸고 다시 만듦 |
 | `bin/bake`가 `is queued, not active`나 `is not in Glance`로 끝남 | Glance 저장소의 남은 공간이 이미지보다 작음 | 쓰지 않는 이미지를 지우고 다시 만듦 |
 | `bin/bake`는 끝났는데 점검의 `range가 뜨고 대상 서버에 ssh 접속됨`이 X이거나 range 줄에 `range를 만들지 못함` | 사이트가 인터넷 없이 뜨지 않음. 이미지를 만드는 VM에는 인터넷이 있어 `bin/bake`가 찾지 못함. | 부팅할 때 받던 파일을 `install.sh`나 컨테이너 이미지에 미리 넣고 이미지를 다시 만듦 |

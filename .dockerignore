@@ -4,3 +4,5 @@ front/src/api/schema.d.ts
 .venv
 .git
 **/__pycache__
+deploy/openstack/cloud.yaml
+deploy/elastic/ingest-geoip/*.mmdb

@@ -345,21 +345,19 @@ def held_ranges(platform) -> list[str]:
             for slot in slots if slot["allocation"]]
 
 
-def served_commit(commit: str) -> str:
-    env = ROOT / ".env"
-    lines = env.read_text(encoding="utf-8").splitlines() if env.is_file() else []
-    return next((line.partition("=")[2] for line in lines if line.startswith("CR_IMAGE_TAG=") and not line.endswith(commit)), "")
+def left_to_recreate() -> bool:
+    planned = run(compose("up", "-d", "--no-build", "--dry-run", "platform")).stderr.decode(errors="replace")
+    return re.search(rf"Container {SERVED}\s+Recreate\b", planned) is not None
 
 
-def stop_while_held(platform, interrupt: bool, served: str = "") -> None:
+def stop_while_held(platform, interrupt: bool) -> None:
     held = held_ranges(platform)
     if not held:
         return
     named = "\n  ".join(["", *held])
     if not interrupt:
-        back = f"; until then git checkout --detach {served} gives the platform that runs its own files back" if served else ""
         raise Refused(f"cloud: a range is held or may be, so nothing was changed; wait until it is returned, or add "
-                      f"--interrupt to cut it off{back}:{named}")
+                      f"--interrupt to cut it off:{named}")
     print(f"going on although a range is held or may be:{named}", flush=True)
 
 
@@ -396,6 +394,10 @@ def warm_role_images(cloud) -> None:
     left = sorted(warmers())
     if left:
         openstack("server", "delete", "--wait", *left)
+    cached = {row["Image"] for row in listed("server", "list", "--status", "ACTIVE", "-c", "Image")}
+    cold = {role: image for role, image in sorted(cloud.images.items()) if image not in cached}
+    if not cold:
+        return
     zone = ["--availability-zone", cloud.availability_zone] if cloud.availability_zone else []
     made = {}
 
@@ -408,7 +410,7 @@ def warm_role_images(cloud) -> None:
         return all(states.get(server) == "ACTIVE" for server in made) or None
 
     try:
-        for role, image in sorted(cloud.images.items()):
+        for role, image in cold.items():
             server = openstack("server", "create", "--image", image, "--flavor", cloud.flavors[role], "--nic", "none",
                                "--property", f"{BUILDS}={image}", *zone, "-f", "value", "-c", "id", f"{WARMER}{role}")
             made[server.stdout.decode().strip()] = image
@@ -416,7 +418,7 @@ def warm_role_images(cloud) -> None:
     finally:
         if made:
             openstack("server", "delete", "--wait", *sorted(made), check=False)
-    print("every role image booted once on Nova, so the compute node holds it in its image cache", flush=True)
+    print(f"{', '.join(cold.values())} booted once on Nova, so the compute node holds it in its image cache", flush=True)
 
 
 def example_wargames() -> list[tuple[str, dict]]:
@@ -564,14 +566,14 @@ def up(interrupt: bool) -> None:
     images = {row["ID"]: row["Name"] for row in listed("image", "list", "--status", "active")}
     cloud = with_role_images(cloud, images)
     changed, platform = changed_files(cloud, here, commit), Platform(here.fixed)
-    if changed and running():
-        stop_while_held(platform, interrupt, served_commit(commit))
+    if running() and (changed or left_to_recreate()):
+        stop_while_held(platform, interrupt)
     serve(cloud, here, commit, changed)
     until(f"an answer of {platform.url}", API_WAIT, lambda: platform.answers() or None)
     print(f"the platform answers at http://{here.address}:8000/", flush=True)
+    prepare(platform)
     warm_role_images(cloud)
     imported = import_examples(platform, images)
-    prepare(platform)
     check_examples(platform, imported)
     fill(platform)
     print(f"the range is ready; the platform is at http://{here.address}:8000/")

@@ -27,10 +27,13 @@ def vm(tmp_path):
     logged = {name: f'echo "{name} $*" >> "$ROOT/log"' for name in ("usermod", "sysctl", "networkctl", "mkswap", "fallocate")}
     host = Host(tmp_path, **logged, install=INSTALL_AS_ANYONE, sleep="exit 0", chmod="exit 0",
                 swapon='case "$1" in --show) cat "$ROOT/swap" 2>/dev/null; exit 0;; *) echo "$1" > "$ROOT/swap";; esac',
-                dpkg='[ -e "$ROOT/installed" ]',
-                **{"systemctl": 'echo "systemctl $*" >> "$ROOT/log"; [ "$1" != is-active ] || [ -e "$ROOT/installed" ]',
+                dpkg="exit 0",
+                **{"dpkg-query": 'if [ -e "$ROOT/installed" ]; then echo installed; elif [ -e "$ROOT/tried" ]; then echo unpacked; '
+                                 "else exit 1; fi",
+                   "systemctl": 'echo "systemctl $*" >> "$ROOT/log"; [ "$1" != is-active ] || [ -e "$ROOT/installed" ]',
                    "apt-get": """echo "apt-get $*" >> "$ROOT/log"
-[ "$1" = update ] || { [ -e "$ROOT/tried" ] && touch "$ROOT/installed"; touch "$ROOT/tried"; false; }"""})
+[ "$1" != update ] || { echo >> "$ROOT/tried"; exit 0; }
+[ "$(wc -l < "$ROOT/tried")" = 1 ] || touch "$ROOT/installed"; false"""})
     host.write("etc/fstab")
     shutil.copytree(FILES, host.at("checkout/deploy/host"))
     host.write("checkout/deploy/elastic/ingest-geoip/README.md")
@@ -55,7 +58,7 @@ def test_the_host_script_makes_a_stock_vm_the_platform_s_and_a_second_run_change
     before = held(vm)
     second = vm.set_up()
 
-    assert [line for line in first if line.startswith("apt-get install")][1:], "a lock another apt holds is waited out"
+    assert [line for line in first if line.startswith("apt-get update")][1:], "a lock another apt holds is waited out"
     assert json.loads(vm.at("etc/docker/daemon.json").read_text())["mtu"] == 1442
     assert {path.relative_to(FILES / "etc") for path in (FILES / "etc").rglob("*") if path.is_file()} <= {
         path.relative_to(vm.at("etc")) for path in vm.at("etc").rglob("*")}
@@ -136,14 +139,16 @@ def test_the_platform_vm_lets_no_one_in_as_root_over_ssh(tmp_path):
     assert "permitrootlogin no" in read.stdout.splitlines(), read.stderr
 
 
-def test_the_platform_s_container_mounts_the_range_template_and_every_wargame_s_probes():
+def test_the_platform_s_image_holds_the_range_template_and_every_wargame_s_probes_and_mounts_no_file_of_the_checkout():
     source = SERVICES["platform"]["environment"]["CR_SOURCE"]
-    mounted = [pathlib.PurePosixPath(volume.split(":")[1]) for volume in SERVICES["platform"]["volumes"]
-               if volume.startswith("./")]
+    copied = {ROOT / given: pathlib.PurePosixPath(into) for given, into in re.findall(
+        r"^COPY (\S+) (/\S+)$", (ROOT / "platform/Dockerfile").read_text(), re.M)}
 
     for path in (RANGE_TEMPLATE, *(f"wargames/{wargame}/probes" for wargame in targets.declared())):
-        needed = pathlib.PurePosixPath(source) / path
-        assert [one for one in mounted if one == needed or one in needed.parents], path
+        [given] = [one for one in copied if one in (ROOT / path).parents]
+        assert copied[given] / (ROOT / path).relative_to(given) == pathlib.PurePosixPath(source) / path
+    assert SERVICES["platform"]["volumes"] == ["platformdata:/data"], (
+        "a git pull would change the code of a platform a learner is on")
 
 
 def test_the_platform_is_the_range_s_clock_even_when_it_loses_its_own(vm):

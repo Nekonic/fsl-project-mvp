@@ -53,7 +53,7 @@ class World:
         self.commands, self.stdin, self.events, self.booting = [], [], [], {}
         self.images, self.commits, self.unpublished = dict(IMAGES), [PUSHED, OLDER, OLDEST], set()
         self.serving, self.rounds, self.owed, self.fits = None, False, "", {"RAM": 7.75, "vCPU": 2, "disk": 38.7}
-        self.system = "ubuntu 24.04 x86_64"
+        self.system, self.cached = "ubuntu 24.04 x86_64", ()
         self.api = Stored(operations)
         for name, document in EXAMPLES.items():
             self.write(f"wargames/{name}/wargame.json", json.dumps(document))
@@ -139,6 +139,10 @@ class World:
                 code, said, wrong = self.backup(more)
             case ["sudo", "systemctl", "disable", "cr-platform.service"]:
                 self.events.append("disabled at boot")
+            case ["sudo", *more] if "--dry-run" in more:
+                assert more[-5:] == ["up", "-d", "--no-build", "--dry-run", "platform"]
+                state = "Running" if self.serving == self.files() else "Recreate"
+                wrong = f" DRY-RUN MODE -  Container cr-platform  {state}\n"
             case ["sudo", *more]:
                 code, wrong = self.compose(more[more.index("-f") + 2:])
             case _:
@@ -157,6 +161,8 @@ class World:
                 self.events.append("platform stopped")
                 self.serving = None
             case ["up", "-d", "--remove-orphans"]:
+                if "unhealthy" in self.troubles:
+                    return 1, "dependency failed to start: container cr-elasticsearch is unhealthy"
                 if self.serving != self.files():
                     self.serving = self.files()
                     self.events.append("platform started")
@@ -198,6 +204,8 @@ class World:
                                       for ident, name in self.images.items()]), ""
             case ["server", "list", "--name", "^cr-warm-", *_]:
                 return 0, json.dumps([{"ID": one, "Status": status} for one, status in self.booting.items()]), ""
+            case ["server", "list", "--status", "ACTIVE", *_]:
+                return 0, json.dumps([{"Image": image} for image in self.cached]), ""
             case ["server", "create", "--image", image, "--flavor", _, "--nic", "none", *_, name]:
                 stuck = {"failed image": "ERROR", "slow image": "BUILD"}
                 self.booting[name] = next((status for trouble, status in stuck.items() if trouble in self.troubles
@@ -357,11 +365,11 @@ def test_every_setting_up_writes_comes_from_cloud_yaml_the_vm_or_openstack_and_a
 def test_a_second_up_that_changes_nothing_restarts_nothing_and_asks_no_one_to_return_a_range(world):
     world.up()
     before, files = world.serving, world.files()
-    world.api.held = 7
+    world.api.held, world.cached = 7, tuple(IMAGES.values())
 
     world.up()
 
-    assert world.events == ["host set up", *FIRST_UP[3:]] and world.serving is before and world.files() == files
+    assert world.events == ["host set up"] and world.serving is before and world.files() == files
     world.write(".env", "".join(sorted(world.read(".env").splitlines(True))))
     shuffled = world.files()
     world.serving = shuffled
@@ -381,14 +389,35 @@ def test_an_up_that_restarts_the_platform_names_the_held_range_and_changes_nothi
         document["compute"]["max_ranges"] = 3 if change == "the range count" else 0
         world.write("deploy/openstack/cloud.yaml", yaml.safe_dump(document))
 
-    with pytest.raises(SystemExit, match="(?s)so nothing was changed.*slot 1, w1, allocation 7$") as refused:
+    with pytest.raises(SystemExit, match="(?s)so nothing was changed.*slot 1, w1, allocation 7$"):
         world.up()
     assert world.events == [] and world.files() == before
-    assert (f"git checkout --detach {PUSHED} gives the platform that runs its own files back" in str(refused.value)) is (
-        change == "the version"), "the container reads its code from the checkout"
 
     world.up("--interrupt")
     assert "platform started" in world.events and world.files() != before
+
+
+def test_an_up_cut_before_the_platform_restarted_still_asks_for_the_ranges_opened_since(world):
+    world.up()
+    before, world.commits, world.troubles = world.serving, ["4" * 40, *world.commits], {"unhealthy"}
+    with pytest.raises(SystemExit, match="cr-elasticsearch is unhealthy"):
+        world.up()
+    world.troubles, world.api.held = set(), 7
+
+    with pytest.raises(SystemExit, match="(?s)so nothing was changed.*slot 1, w1, allocation 7$"):
+        world.up()
+    assert world.serving is before and world.events == []
+
+
+def test_only_a_role_image_no_server_runs_is_booted_once_what_an_earlier_run_left_is_removed(world):
+    world.cached = ("cr-kali-bake1", "cr-infra-bake1")
+    world.troubles = {"failed image"}
+
+    with pytest.raises(SystemExit, match="cr-waf-bake1 did not boot"):
+        world.up()
+
+    assert [event for event in world.events if event.endswith("booted")] == ["cr-waf-bake1 booted"]
+    assert world.api.leftovers == [], "a builder a failed bake left holds the quota the boot needs"
 
 
 def test_a_sign_in_that_fails_leaves_the_held_ranges_unknown_and_a_silent_platform_holds_none(world, capsys):

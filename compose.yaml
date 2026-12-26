@@ -159,9 +159,6 @@ services:
         format: raw
     secrets: [openstack_password, bots_launcher_key, store_password]
     volumes:
-      - ./platform:/app
-      - ./deploy:/src/deploy:ro
-      - ./wargames:/src/wargames:ro
       - platformdata:/data
 
   data:

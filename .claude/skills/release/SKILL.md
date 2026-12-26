@@ -90,7 +90,7 @@ tag. Nothing from this record goes into the repo's documents with its hash.
    made only in step 6), and name that `up` in the `final-check` line. When
    `bin/cloud`, `bin/backup`, `deploy/host/` or the README's install changed
    since the last version, also install the candidate once on a new VM with a
-   backup in `backups/` (README "플랫폼 VM이 망가졌을 때"); then
+   backup in `backups/` (README "플랫폼 VM 장애 복구"); then
    `bin/verify`, then the whole acceptance suite as
    `CR_FINAL_CHECK=1 bin/acceptance --only <group>` runs, as few as keep each
    group under an hour by `test/durations.json`, together naming every module of

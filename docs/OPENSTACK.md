@@ -374,7 +374,7 @@ entry sets `user_domain_name` and `project_domain_name` to `fsl`. The project ha
 
 | Who takes it | VMs | vCPU | RAM |
 |---|---|---|---|
-| the platform VM, `m1.large` | 1 | 2 (4 for 4 ranges at once, §3.3) | 8 GB |
+| the platform VM, `dba.platform` | 1 | 2 (4 for 4 ranges at once, §3.3) | 8 GB |
 | each range, four `dba.small` | 4 | 4 | 8 GB |
 | `bin/cloud up`, one `dba.small` from each role image for a moment (§5.2) | 3 | 3 | 6 GB |
 | `bin/bake`, one builder (kali's is `m1.medium`) | 1 | 2 | 4 GB |
@@ -399,9 +399,9 @@ A member user cannot create flavors.
 
 | Flavor | Use | Notes |
 |---|---|---|
-| `m1.large`, 2 vCPU, 8 GB, 60 GB | platform VM | `up` refuses less than 2 vCPU, 8 GB and 40 GB. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). 2 vCPU carry 1 or 2 rounds; with 4 at once they stood at load 9 (DECISIONS 2026-12-25), so 4 ranges take 4 vCPU |
+| `dba.platform`, 2 vCPU, 8 GB, 60 GB | platform VM | `up` refuses less than 2 vCPU, 8 GB and 40 GB. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). 2 vCPU carry 1 or 2 rounds; with 4 at once they stood at load 9 (DECISIONS 2026-12-25), so 4 ranges take 4 vCPU |
 | `dba.small`, 1 vCPU, 2 GB, 30 GB | each range VM | `compute.flavors.<role>` in `cloud.yaml` names another for a role. Every role image has `min_disk` 30 GB. The target boots the wargame's own image, whose `min_disk` the target flavor must hold |
-| `m1.medium`, 2 vCPU, 4 GB, 30 GB | the builder of the kali image | The bake writes its disk into the image as `min_disk`, so one of more than 30 GB makes a kali image `dba.small` cannot boot |
+| `m1.medium`, 2 vCPU, 4 GB, 30 GB | the builder of the kali image | The bake writes its disk into the image as `min_disk`, so one of more than 30 GB, as Kolla's `init-runonce` makes it, needs a `dba.small` of the same size |
 
 **(this cloud)** The platform VM runs on `dba.medium` (8 GB / 4 vCPU / 40 GB). With `dba.range` (16 GB / 6 vCPU / 60 GB)
 only 3 ranges fit (DECISIONS 2026-12-25). A range VM keeps its flavor until its stack is replaced, and a new flavor name
@@ -848,9 +848,11 @@ Every line it prints starts with the time in UTC+9.
 3. It looks up the role images (§3.6).
 4. When a line it owns in `.env` or `openstack.env` would change, the version, the site domain and the images among them, the
    platform restarts, so it first asks `GET /api/staff/range/`. While an allocation holds a slot, whoever opened it, it prints
-   each slot, its wargame and its allocation and stops; `--interrupt` goes on over them. The running container reads its code
-   from the checkout, so for a new version the message also names the `git checkout` that puts the old one back until then. A platform that does not answer
-   holds nothing up, since that is when an `up` is needed.
+   each slot, its wargame and its allocation and stops; `--interrupt` goes on over them. The files may hold the new lines
+   already while the old container still runs, when an earlier `up` was cut, so with no line to change it asks `docker compose
+   up --dry-run` whether the platform would be made again. The container runs the code, `deploy/` and `wargames/` of its own
+   image and mounts nothing of the checkout, so a `git pull` alone changes nothing on a platform that serves. A platform that
+   does not answer holds nothing up, since that is when an `up` is needed.
 5. It runs the host script (§5.1), and pulls the images of a new version while the old one still serves. A pull that fails
    changes nothing on the platform.
 6. It starts PostgreSQL alone and restores a backup when one is owed (§5.3), before the platform's container starts, so no
@@ -859,20 +861,21 @@ Every line it prints starts with the time in UTC+9.
    containers whose image or settings changed. A restart cuts the site for about a minute and ends every round with a
    launched bot, since the launcher restarts too.
 8. It waits for `/api/auth/csrf/`.
-9. It boots one server from each role image (`cr-warm-<role>`, on that role's flavor, with no network and the `cr_image`
+9. It sends `POST fabric/`, which stops on drift, and `DELETE leftovers/` (§5.5), which frees the quota of a builder a failed
+   bake left before the next step needs it.
+10. It boots one server from each role image that no active server of the project runs (`cr-warm-<role>`, on that role's flavor, with no network and the `cr_image`
    property), waits until each is `ACTIVE`, at most 30 min, and deletes them. Nova copies an image from Glance into the
    compute node's image cache, and converts it to raw unless `force_raw_images` is off, at the first boot of that image on
    that node, and the cache manager removes it once no server on the node has used it for `[image_cache]
    remove_unused_original_minimum_age_seconds` (86400 s by default). This step pays that copy before a learner's press does
    (DECISIONS 2026-12-21 「The first range on a new role image no longer copies it to com01」). A server that goes to `ERROR`
    stops `up` with Nova's fault.
-10. It imports the example wargames (`wargames/w<n>/wargame.json`) into a store that holds no wargame version, live or
+11. It imports the example wargames (`wargames/w<n>/wargame.json`) into a store that holds no wargame version, live or
     deleted. An example whose image this project does not hold takes the newest one baked from its folder (§3.6), and one
     with none is left out with the command that makes it. When an import fails, it deletes again what this run imported, so
     the next `up` imports every example.
-11. It sends `POST fabric/`, which stops on drift, and `DELETE leftovers/` (§5.5), and checks each example whose version has
-    not passed its check, printing the check's lines.
-12. It sends `POST pool/`, which owes a refill to each wargame short of its ready count (set at `/staff`) and a delete to
+12. It checks each example whose version has not passed its check, printing the check's lines.
+13. It sends `POST pool/`, which owes a refill to each wargame short of its ready count (set at `/staff`) and a delete to
     each free ready stack above it (§6.4). A stack that is stale, that failed, or that runs another wargame than the pool
     assigns its number is built again while its wargame is short of its count and deleted otherwise. When a count is above 0,
     it reads `GET /api/staff/range/` every 5 s until every slot's refill reads `idle`, for up to 30 min; a refill that reads
@@ -889,7 +892,7 @@ platform on the store it had. The VM, its network and the images in Glance stay;
 
 ### 5.3 Backups, and a new platform VM
 
-A new VM takes over from a lost one with README "플랫폼 VM이 망가졌을 때": the VM is made again with the floating IP the old
+A new VM takes over from a lost one with README "플랫폼 VM 장애 복구": the VM is made again with the floating IP the old
 one had, the backup's files go into `/opt/cr/backups/`, and `up` does the rest. `up` asks `bin/backup --owed`, which prints
 the newest backup in `backups/` while the store holds no round data, and restores that one. A backup you do not want restored
 is moved out of `backups/` first.
@@ -1037,7 +1040,8 @@ cp deploy/openstack/cloud.example.yaml deploy/openstack/cloud.yaml   # then the 
 uv run bin/cloud up
 ```
 
-- `git checkout` changes the platform's code under the running container (`./platform:/app`), so `up` follows at once.
+- The container of a version before 2026-12-27 mounts the checkout's code (`./platform:/app`), so `up` follows this one
+  `git checkout` at once.
 - The Turnstile lines `up` used to write from another machine stay in `/opt/cr/openstack.env` (§5.7).
 - The stack still owns the VM, its network and the group `cr-platform`. Do not delete the stack: that deletes the VM. The
   reserved floating IP is not the stack's.
@@ -1186,7 +1190,8 @@ platform's own nginx can end TLS; it stays off until a certificate is in
 5. Turnstile as in step 4 above.
 
 A new VM's `up` puts `/etc/letsencrypt` back from the backup's
-`certificates-<stamp>.tar` and runs the deploy hook. Take the certificate again
+`certificates-<stamp>.tar` and runs the deploy hook. A restore by hand (README "백업 복원") does it with
+`CR_CERTIFICATES_EXEC="bash -s"` before `bin/backup`. Take the certificate again
 with step 3 only when no such archive was restored.
 
 ### 5.8 The range sites' certificate
