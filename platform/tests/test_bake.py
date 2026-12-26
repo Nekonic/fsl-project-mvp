@@ -476,8 +476,9 @@ def test_rotate_makes_the_values_new_before_each_reading_of_them(printed):
     assert [code for code, _, _ in rounds] == [0, 0] and rounds[0][1]["admin"] != rounds[1][1]["admin"]
 
 
-def test_a_rotate_that_never_works_leaves_no_values(printed):
-    assert printed("echo admin hash", rotate="exit 1") == (1, "", [])
+@pytest.mark.parametrize("rotate", ["exit 1", "false\ntrue"], ids=["the command", "the first of two lines"])
+def test_a_rotate_that_never_works_leaves_no_values(printed, rotate):
+    assert printed("echo admin hash", rotate=rotate) == (1, "", [])
 
 
 def test_a_container_site_rotates_after_it_went_back_and_its_database_answers(printed, tmp_path):

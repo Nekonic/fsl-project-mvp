@@ -21,7 +21,7 @@ PAUSE = 1
 
 
 def ran(command: str, until: float) -> subprocess.CompletedProcess:
-    return subprocess.run(["sh", "-c", command], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+    return subprocess.run(["sh", "-ec", command], stdin=subprocess.DEVNULL, capture_output=True, text=True,
                           cwd=SITE if SITE.is_dir() else "/", timeout=max(1, until - time.monotonic()))
 
 
