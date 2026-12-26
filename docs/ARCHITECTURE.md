@@ -79,7 +79,7 @@
 | 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 공격 Agent가 공격, `atk_vs_bot`은 사람이 공격하고 방어 Agent가 방어, `sandbox`는 한 사람이 공격과 방어를 모두 맡음 |
 | 케이스 | 워게임 문서의 공격 요청(`attack_requests`, 노리는 목표를 `objectives`에 적음)이나 정상 요청(`benign_requests`). 라운드는 시작 때 고정한 버전의 요청을 씀 |
 | 자유 행동 | 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 목표에 묶음. 결과 화면에는 따로 보여 줌 |
-| 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨. 고객 주소도 덮어 실수로 세고 되돌리는 버전은 소진하지 않음 |
+| 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨. 고객 주소도 덮어 되돌리는 버전은 소진하지 않음 |
 | 마커 | 요청의 `X-Request-ID` 값. API로 보낸 요청과 케이스에는 플랫폼이 붙임. 알림과 행동을 이 값으로 맞춤. 누구나 이 헤더를 붙일 수 있으므로 알림의 출발지가 그 행동을 보낸 주소일 때만 맞춤(`correlate._sent_from`) |
 | loot | 공격자가 대상에서 빼내 플랫폼에 제출한 값. 콘솔의 이름은 탈취 데이터 |
 | baseline | 라운드 시작 때 판정 파일이 출력한 내용(`Round.baseline`). 탈취한 값을 맞춰 볼 정답과, 시작 때 이미 바뀌어 있던 목표가 들어 있음 |
@@ -864,8 +864,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   - 라운드 시작 버전, 플랫폼이 쓴 파일, 파일이 그대로인 reload, IDS 변경, 방어 Agent의 버전은 세지 않음. 라운드 스냅샷에 정상
     요청(`round.benign_cases`)이 없으면 실수도 세지 않음(`mistakes.counted_for`가 false). 저장된 옛 라운드의
     `customer_refused`는 그대로 보임.
-- 실수가 처음 나온 버전의 파일을 WAF가 아직 돌리고 라운드가 도는 중이면, 플랫폼이 실수 없는 직전 버전의 파일을 되돌려
-  놓고 nginx를 reload함(`rules.put_previous_back` → `crs.apply`, 이벤트 `rule.rolled_back`에 실수 난 버전, 되돌린 버전,
+- 실수가 처음 나온 버전이나 `deny`가 고객 주소를 덮은 방어 Agent 버전의 파일을 WAF가 아직 돌리고 라운드가 도는 중이면,
+  플랫폼이 그런 문제가 없는 직전 버전의 파일을 되돌려 놓고 nginx를 reload함(`rules.put_previous_back` → `crs.apply`, 이벤트 `rule.rolled_back`에 되돌리기 전 버전, 되돌린 버전,
   그때 마지막 버전을 적음).
   - 그 뒤 방어자가 다시 reload할 때까지는 되돌린 버전이 적용된 것으로 봄(`rules.running_waf`). 되돌린 파일 그대로
     reload하면 변화 없음으로 넘기고, 실수 난 파일을 다시 reload하면 새 버전으로 적어 다시 검사하고 되돌리며, 플랫폼이
@@ -1155,7 +1155,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 |---|---|
 | `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.start_refused`(시작이 거절되어 라운드가 시작 전으로 돌아감), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(Agent 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 range 화면이 다시 읽음) | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 단계 하나가 끝남. 단계가 보이는 라운드, 곧 sandbox 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 관리자 |
-| `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 관리자 |
+| `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전이나 고객 주소를 막은 방어 Agent의 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 관리자 |
 | `objective.lost` | 양쪽(누구 행동인지는 관리자만, 방어 실패로 잃은 목표는 `penalty: true`) |
 
 점수와 판정은 행(`Action`, `Detection`, `ObjectiveLoss`, `RuleTest`, `RuleSet`)을 읽습니다. 이벤트는 피드로만 쓰고, `mission.done`만 레드팀 메모의 단계 완료를 담습니다.
