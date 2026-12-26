@@ -46,14 +46,11 @@ def _ran(box, script: str, what: str, stdin: str | None = None):
     return ran
 
 
-def run(box, plan: str) -> bool:
-    ran = _ran(box, (
+def run(box, plan: str) -> None:
+    _ran(box, (
         f"set -e; umask 077; cat > {PLAN}.new; chown {ACCOUNT}: {PLAN}.new; mv {PLAN}.new {PLAN}; "
-        f"if systemctl is-active --quiet {SERVICE}; then systemctl kill -s HUP {SERVICE}; "
-        f"echo cr.customers=changed; exit 0; fi; "
-        f": > {RECORDS}; chown {ACCOUNT}: {RECORDS}; systemctl start {SERVICE}; echo cr.customers=started"
+        f"rm -f {RECORDS}; systemctl restart {SERVICE}"
     ), "start the customers", stdin=plan)
-    return "cr.customers=started" in ran.output
 
 
 def stop(box) -> None:

@@ -83,7 +83,7 @@ def url(found, rest: str = "") -> str:
 
 def customers_moves(slot) -> list[str]:
     return [move for one in slot.customers.sent
-            for move in re.findall(r"systemctl (start|stop) cr-customers\.service", one.text)]
+            for move in re.findall(r"systemctl (?:re)?(start|stop) cr-customers\.service", one.text)]
 
 
 def pvp(allocation, attacker, defender):

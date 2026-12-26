@@ -44,17 +44,18 @@ def test_holding_fails_when_the_link_or_any_address_could_not_be_set(tmp_path, f
         customers.hold(ip_stubbed(tmp_path, failing=failing), ADDRESSES)
 
 
-@pytest.mark.parametrize("said, started, action", [
-    ("cr.customers=started\n", True, f"systemctl start {customers.SERVICE}"),
-    ("cr.customers=changed\n", False, f"systemctl kill -s HUP {customers.SERVICE}"),
-])
-def test_a_plan_is_in_place_before_the_customers_program_is_started_or_told_to_reread_it(said, started, action):
-    box = FakeRunner().answer("systemctl", said)
+def test_a_started_program_finds_the_new_plan_and_no_record_of_the_program_it_replaces(tmp_path):
+    host = Host(tmp_path, chown="exit 0", systemctl=f'echo "$* $(cat "$ROOT{customers.PLAN}")" >> "$ROOT/log"; '
+                                                    f'[ ! -e "$ROOT{customers.RECORDS}" ]')
+    host.write(customers.PLAN, "of the round before")
+    host.write(customers.RECORDS, "of the round before")
+    box = FakeRunner()
 
-    assert customers.run(box, '{"rate": 1}') is started
+    customers.run(box, '{"rate": 1}')
+
     [sent] = box.sent
-    assert sent.stdin == '{"rate": 1}'
-    assert sent.argv[3].index(f"mv {customers.PLAN}.new {customers.PLAN}") < sent.argv[3].index(action)
+    assert host.run(sent.argv[3], stdin=sent.stdin).returncode == 0
+    assert host.log() == [f'restart {customers.SERVICE} {{"rate": 1}}']
 
 
 def test_stopping_takes_the_plan_away_so_a_box_that_restarts_sends_no_customer(tmp_path):

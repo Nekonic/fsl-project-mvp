@@ -9,7 +9,8 @@ Type=simple
 User=cr-users
 Group=cr-users
 WorkingDirectory=/var/lib/cr-users
-ExecStart=/usr/bin/python3 /usr/local/lib/cr-users/customers.py /var/lib/cr-users/plan.json /var/lib/cr-users/records.jsonl
+Environment=REQUESTS_CA_BUNDLE=/etc/ssl/certs
+ExecStart=/usr/local/lib/locust/bin/locust -f /usr/local/lib/cr-users/locustfile.py --headless --only-summary --stop-timeout 12 --exit-code-on-error 0
 KillSignal=SIGTERM
 TimeoutStopSec=20
 Restart=no

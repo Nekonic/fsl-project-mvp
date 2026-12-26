@@ -819,8 +819,8 @@ class Probed:
     whole: bool = True
 
 
-def start_customers(found: Round, plan: Mapping[str, Any]) -> bool:
-    return customers.run(range_of(found).runner(CUSTOMERS), json.dumps(dict(plan)))
+def start_customers(found: Round, plan: Mapping[str, Any]) -> None:
+    customers.run(range_of(found).runner(CUSTOMERS), json.dumps(dict(plan)))
 
 
 def stop_customers(found: Round) -> None:

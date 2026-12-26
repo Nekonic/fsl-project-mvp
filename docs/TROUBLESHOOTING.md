@@ -106,8 +106,8 @@ sign-in ("For security reasons, CSRF tokens are rotated each time a user logs
 in", Django 5.2 reference, "Cross Site Request Forgery protection"), so a token
 one flow had read went stale when another flow signed in.
 
-Fix: the flows of one customer take turns (`turns` in
-`deploy/roles/infra/customers.py`). A test board that rotates the token at
+Fix: the flows of one customer take turns (`turn` in
+`deploy/roles/infra/locustfile.py`). A test board that rotates the token at
 sign-in refused none of 30 posts with the fix and some without it.
 
 ## A Kibana search on `status` missed rows, and `not status : 404` kept them
