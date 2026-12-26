@@ -29,8 +29,21 @@
 4. 관리자 화면의 워게임에서 추가를 누르고, 이름을 적고, 방금 만든 이미지를 고르고, 만들기를 누릅니다. 점검을 통과하면
    문제가 공개됩니다.
 
-컨테이너로 도는 사이트는 `install.sh` 대신 `compose.yaml`로도 할 수 있습니다(1.2). 이미 만든 OpenStack 이미지가 있으면 1번부터 3번까지 건너뛰고, Glance에 올린 뒤 4번에서 그 이미지를 고릅니다. 이미지가 맞춰야 할
-내용은 아래 표에 있습니다.
+도커로 도는 사이트는 `install.sh` 대신 `compose.yaml`을 두고, `values` 명령 앞에 `docker compose exec -T <서비스>`를
+붙입니다. 3번과 4번은 같습니다.
+
+```yaml
+services:
+  web:
+    image: ghcr.io/<계정>/my-site
+    ports: ["80:80"]
+```
+
+```yaml
+values: docker compose exec -T web cat /data/members.txt
+```
+
+이미 만든 OpenStack 이미지가 있으면 Glance에 올리고 4번부터 합니다. 이미지가 맞춰야 할 내용은 아래 표에 있습니다.
 
 아래는 단계마다 더 정할 수 있는 내용과 막힐 때 볼 내용입니다. 예제는 워게임 1(커뮤니티 게시판)과 워게임 2(동아리
 웹사이트)이고, 폴더는 `wargames/w1/image/`와 `wargames/w2/image/`입니다.
@@ -114,8 +127,6 @@ cp -r site/. /var/www/html/
 | 판정 파일을 root만 쓸 수 있게 넣음 | `deploy/image/finish.sh` |
 
 range에는 인터넷이 없습니다. 부팅할 때마다 인터넷에서 파일을 받는 사이트는 뜨지 않습니다.
-
-컨테이너로 도는 사이트는 `compose.yaml`을 폴더에 두면 됩니다. `values`에는 `docker compose exec -T <서비스> <명령>`을 적습니다.
 
 워게임 1의 `install.sh`는 DB를 만들고 `migrate`와 `seed`를 한 번 돌립니다. 결과가 이미지에 남아서 range는 컨테이너를 시작만
 합니다. 게시판 이미지 `cr-board:dev`는 `dev`에 push된 마지막 커밋으로 만든 이미지라서, `apps/board/`를 고쳤으면 push한 뒤에
