@@ -1,6 +1,7 @@
 {
   "name": "cr-front",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "types": "openapi-typescript ../openapi/schema.yaml --array-length --output src/api/schema.d.ts",

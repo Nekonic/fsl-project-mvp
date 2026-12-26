@@ -22724,3 +22724,10 @@ button, and the way to play moved to the page after the range opens. The user ha
 하나로 묶을 생각이야 지금?" and named three, "1:1, Agent, Sandbox 이렇게". On 2026-12-27: "내가 버튼 줄이지 말라 했는데 왜 3개에서 1개
 된거냐?" The problem stays one ("문제는 하나야 하나"); its three ways to play are three cards, in the look they had before
 2026-12-26. A card opens the range with its way chosen, and the page after it can still change it.
+
+## 2026-12-27 — The repository is under the GNU AGPL (user-orders #304)
+
+The user, asked which licence: "AGPL". `LICENSE` is the FSF's text of version 3, `pyproject.toml` and `front/package.json` say
+`AGPL-3.0-or-later`, and the copyright line is APS's. Whoever runs a changed copy for others over a network offers them its
+source (section 13). What came from outside keeps its own terms, which the README names: the fonts, MaxMind's GeoLite2, and
+the map's icons, which are AWS's Architecture Icons and not part of draw.io's Apache-2.0 code (`map-symbols/SOURCES`).

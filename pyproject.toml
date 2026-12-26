@@ -2,6 +2,7 @@
 name = "fsl-project-mvp"
 version = "0"
 requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
 dependencies = [
     "argon2-cffi>=23,<26",
     "Django>=5.2,<7",

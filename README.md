@@ -14,8 +14,7 @@ DBA(Defend & Breach Arena)는 동아리 서버를 맡기 전에 웹 공격을 �
 
 ## 워게임
 
-워게임은 공격하고 방어할 웹 사이트입니다. 관리자가 워게임으로 문제를 만들어 공개하면 부원이 그 문제를 풉니다. 예제 워게임은 다음과
-같습니다.
+워게임은 공격하고 방어할 웹 사이트입니다. 관리자가 워게임으로 문제를 만들어 공개하면 부원이 그 문제를 풉니다. 예제는 다음과 같습니다.
 
 | 번호 | 사이트 | 소프트웨어 | 공격 목표 |
 |---|---|---|---|
@@ -34,8 +33,7 @@ DBA(Defend & Breach Arena)는 동아리 서버를 맡기 전에 웹 공격을 �
 
 ## 구성
 
-플랫폼 VM 1대에서 웹 화면과 API, Elasticsearch, Kibana가 돌아갑니다. 부원이 문제를 열면 라운드에 쓸 VM 4대가 배정됩니다. 이 VM 4대를
-range라고 부릅니다.
+플랫폼 VM 1대에서 웹 화면과 API, Elasticsearch, Kibana가 돌아갑니다. 부원이 문제를 열면 라운드에 쓸 VM 4대를 배정하고, 이 4대를 range라고 부릅니다.
 
 | VM | 역할 |
 |---|---|
@@ -44,8 +42,7 @@ range라고 부릅니다.
 | infra | range의 라우터. IDS인 Suricata와, 정상 트래픽을 보내는 프로그램을 실행함 |
 | target | 공격받는 웹 사이트 |
 
-미리 만들어 둔 range가 있으면 2초쯤 뒤에 열리고, 없으면 그 시점에 만들어서 1분쯤 걸립니다. 미리 만들어 둘 range의 수는 관리자 화면에서
-정합니다.
+미리 만들어 둔 range가 있으면 2초쯤 뒤에 열리고, 없으면 그 시점에 만들어서 1분쯤 걸립니다. 미리 만들어 둘 수는 관리자 화면에서 정합니다.
 
 ## 요구 사항
 
@@ -186,16 +183,14 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 2. 부원이 `/signup`에서 가입하면 관리자가 관리자 메뉴의 계정 화면에서 승인합니다. 관리자가 직접 계정을 추가할 수도 있습니다.
 3. 메인 화면에서 문제의 **1:1**, **Agent**, **Sandbox** 중 할 방식의 **range 열기**를 누릅니다.
 4. 역할(공격, 방어)을 고르고 시작합니다. 1:1은 상대가 메인 화면에서 참여해야 시작할 수 있습니다.
-5. 방어하는 사람은 왼쪽 메뉴에서 **Kibana**, **WAF**, **IDS**를 엽니다. WAF와 IDS는 터미널입니다. 다음 파일을 고친 뒤 문법을 검사하고
-   적용합니다.
+5. 방어하는 사람은 왼쪽 메뉴에서 **Kibana**, **WAF**, **IDS**를 엽니다. WAF와 IDS는 터미널입니다. 파일을 고친 뒤 문법을 검사하고 적용합니다.
 
    | 설정 | 파일 | 문법 검사 | 적용 |
    |---|---|---|---|
    | WAF | `/etc/nginx/modsecurity/crs/crs-setup.conf` | `sudo nginx -t` | `sudo nginx -s reload` |
    | IDS | `/var/lib/suricata/rules/local.rules` | `sudo suricata -T` | `sudo suricatasc -c reload-rules` |
 
-6. 공격하는 사람은 왼쪽 메뉴의 **Kali**에서 공격합니다. 빼낸 계정이 담긴 sqlmap 표나 CSV, 또는 플래그를 **데이터 제출** 화면에 붙여 넣고
-   **제출**을 누릅니다.
+6. 공격하는 사람은 왼쪽 메뉴의 **Kali**에서 공격합니다. 빼낸 계정의 sqlmap 표나 CSV, 플래그를 **데이터 제출**에 붙여 넣고 **제출**을 누릅니다.
 7. 라운드가 끝나면 결과 화면이 열립니다. 지난 결과는 **내 기록** 메뉴에서 다시 봅니다.
 
 ## 트러블슈팅
@@ -249,8 +244,7 @@ OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml openstack --os-cloud fsl-range server de
 
 AI Agent를 쓰려면 Claude 구독 계정의 토큰이 필요합니다. 토큰은 1년 뒤에 만료되므로 그 전에 새 토큰을 넣습니다.
 
-1. Claude Code를 설치한 PC에서 `claude setup-token`을 실행하고 브라우저에서 로그인합니다. 터미널에 나온 토큰은 다시 볼 수 없으니 복사해
-   둡니다.
+1. Claude Code를 설치한 PC에서 `claude setup-token`을 실행하고 브라우저에서 로그인합니다. 터미널에 나온 토큰은 다시 볼 수 없으니 복사합니다.
 2. 플랫폼 VM에서 다음 명령을 실행하고, 토큰을 붙여 넣은 뒤 Enter와 Ctrl+D를 누릅니다.
 
    ```bash
@@ -282,8 +276,7 @@ AI Agent를 쓰려면 Claude 구독 계정의 토큰이 필요합니다. 토큰�
 ### 백업 복원
 
 플랫폼 VM의 `/opt/cr`에서 실행합니다. 지금 있는 계정, 문제, 워게임, 라운드 결과가 모두 백업 시점의 데이터로 바뀌므로 먼저
-`sudo systemctl start cr-backup.service`로 백업합니다. 백업 파일은 `sudo ls /var/backups/cr`로 확인하고, `<파일 이름>`에 `store-`로 시작하는
-이름을 넣습니다.
+`sudo systemctl start cr-backup.service`로 백업합니다. `<파일 이름>`에는 `sudo ls /var/backups/cr`에 나온 `store-` 파일의 이름을 넣습니다.
 
 ```bash
 sudo docker compose stop platform
@@ -337,3 +330,11 @@ VM을 새로 만들고 복사해 둔 마지막 백업을 넣습니다. 마지막
 | [docs/STATE.md](docs/STATE.md) | 배포 기록 |
 | [bots/README.md](bots/README.md) | AI Agent |
 | [test/README.md](test/README.md) | range를 띄워서 하는 테스트 |
+
+## 라이선스
+
+DBA는 [GNU AGPL 3.0](LICENSE) 또는 그 이후 버전으로 배포합니다. Copyright (C) 2026 APS
+
+다음 파일에는 각각의 라이선스가 적용됩니다. 글꼴은 [front/licenses](front/licenses), 구성도 아이콘은
+[AWS Architecture Icons 이용 조건](front/src/panes/map-symbols/SOURCES), `bin/fetch-geoip`이 내려받는 GeoLite2 데이터베이스는
+[MaxMind 이용 약관](deploy/elastic/ingest-geoip/README.md)을 따릅니다.
