@@ -158,6 +158,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A console that was open when its round ended moves to the result by itself, whatever ended the round; a console opened on a round that has ended or is ending stays, since 로그 보기 opens Kibana there. (2026-12-24)
 - A list page (계정, range, 기록) carries no page title, since the menu and the breadcrumb name it; its action buttons sit right on the first row. Only the home page's hero and tiles carry an icon. (2026-12-06, 2026-12-19)
 - The home page keeps its design: the hero with the illustration, the groups 내 range와 라운드, 참여할 수 있는 라운드, 문제 and 지난 라운드 with no count in their titles, the wargame heads with their eyebrow, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03, 2026-12-06, 2026-12-12)
+- The main page opens with no sign-in: the hero and the published problems, with 로그인 and 회원가입 in the top bar. A press on a problem goes to sign-in and back to that problem, and opens no range by itself. An anonymous read holds only what that page shows. (2026-12-27, user-orders #299)
 - The screens take their dark and greys from GitHub's published brand set (brand.github.com/foundations/color: `#101411`, `#232925`, `#F2F5F3`, `#E4EBE6`, `#B6BFB8`) and a button's hover `#5FED83` from the same set; the green is `#13EC4D`, the value the user picked on the colour page; buttons are rounded squares and the home tiles' buttons 40px high; the tiles' red and blue icons and the 구성도 keep their own colours. (2026-12-24, user-orders #275)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
 - The learner map keeps the 2026-12-03 layout (white canvas, segment boxes, address chips beside the links) and wears AWS (aws4) service tiles as draw.io v32.7.4 draws them, the same on both consoles: Kali client, router router, switch transit_gateway, WAF waf, IDS network_firewall, web server traditional_server, DB generic_database, log server cloudwatch_logs. The user chose them from the draw.io sets: "AWS (aws4) 서비스 타일로 하자. 그나마 낫다"; the Cisco 2019 icons and the Toss style B redraw were rejected ("구성도 누가 이렇게 하라고 했냐"). The defender's map carries no Kali address. (2026-12-03)
@@ -22673,3 +22674,14 @@ memo keeps 단계 as its heading, since the user refused 미션 in a learner's t
 "지금까지 n회 저장됨" under a refused save is gone: it gave the reader nothing to do.
 
 Replaces: `탈취됨|탈취된 목표|탈취 시각|탈취 데이터|탈취 목표|목표 탈취|시작 IDS 룰|판정 파일|직접 설정` in `strings/`, `front/`, `bots/`, `wargames/`, `docs/ARCHITECTURE.md`, `docs/WARGAME-GUIDE.md`
+
+## 2026-12-27 — The main page opens with no sign-in (user-orders #299)
+
+The user: "로그인 없이도 이제 메인화면은 볼 수 있도록 해놔봐".
+
+| Choice | Reason |
+|---|---|
+| `GET /api/problems/` and `GET /api/wargames/` answer a visitor with fewer fields (`VisitorProblem`, `VisitorWargame`) | The site is on the public internet. Agent levels, the time limit, `sets_rule_engine`, a problem's summary and a wargame's description are not on the main page |
+| Every other read stays closed, and the page does not ask for one | Rounds, ranges and records name accounts, and a 401 would show in a visitor's browser console |
+| A press on a problem signs in and comes back to `/?problem=<id>`, which scrolls to that problem | Opening a range from an address would let any link build one |
+| A session that ends on the main page leaves the visitor's page there | It was sent to the sign-in page before. Every other page still is |

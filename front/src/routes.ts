@@ -17,7 +17,7 @@ export interface PageProps {
   params: Params;
 }
 
-export type Access = "public" | "member" | "staff";
+export type Access = "public" | "visitor" | "member" | "staff";
 
 export interface Route {
   path: string;
@@ -29,7 +29,7 @@ export interface Route {
 export const routes: Route[] = [
   { path: "/login", page: Login, access: "public" },
   { path: "/signup", page: Signup, access: "public" },
-  { path: "/", page: Home, access: "member" },
+  { path: "/", page: Home, access: "visitor" },
   { path: "/password", page: Password, access: "member" },
   { path: "/allocations/:allocation", page: RoundLobby, access: "member" },
   { path: "/rounds/:round/attack", page: RoundAttack, access: "member" },

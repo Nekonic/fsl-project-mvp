@@ -95,7 +95,7 @@ export function App() {
   }, [readingAhead?.route, place.path]);
 
   const access = found?.route.access ?? "member";
-  const refused = !session.loading && access !== "public" && (!session.me || (access === "staff" && !session.me.is_staff));
+  const refused = !session.loading && ((access === "member" && !session.me) || (access === "staff" && !session.me?.is_staff));
   const mustChange = !session.loading && Boolean(session.me?.must_change_password) && place.path !== to.password();
   const holdsUnsaved = () => refused && !session.me && wouldAsk(to.login());
   const held = holdsUnsaved();

@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/preact";
+import { act, fireEvent, render, screen, within } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { App, ME_AGAIN_AFTER_MS, SIGNED_IN_KEY } from "./App";
 import { t } from "./strings";
+import { FakeEventSource } from "./testing/fakeEventSource";
 import { field, press, type } from "./testing/page";
 import { bodiesOf, json, nothing, refusal, serve, type Answer } from "./testing/serve";
 
@@ -28,6 +29,8 @@ describe("who may open a page", () => {
   it.each([
     ["/login", "/login", null],
     ["/signup", "/signup", null],
+    ["/", "/", null],
+    ["/records", "/login", "/records"],
     ["/rounds/483/defence#waf", "/login", "/rounds/483/defence#waf"],
   ])("takes a visitor who never signed in from %s to %s, without asking who they are", async (address, page, back) => {
     const { called } = served();
@@ -47,17 +50,75 @@ describe("who may open a page", () => {
   });
 
   it.each([
-    ["keeps the sign-in of a browser whose server was down", 503, "/"],
+    ["keeps the sign-in of a browser whose server was down", 503, "/records"],
     ["forgets the sign-in of an account that was refused", 403, "/login"],
   ])("%s, at the next visit", async (_name, status, page) => {
     served({ "GET /api/me/": () => refusal(status, "refused") });
-    const first = await open("/");
+    const first = await open("/records");
     first.unmount();
     served();
-    history.replaceState(null, "", "/");
+    history.replaceState(null, "", "/records");
     render(<App />);
     await settle();
     expect(location.pathname).toBe(page);
+  });
+});
+
+describe("the main page of a visitor", () => {
+  const LISTS: Record<string, Answer> = {
+    "GET /api/problems/": () => json([{ id: 3, wargame: "w1", title: "Problem 3" }, { id: 4, wargame: "w1", title: "Problem 4" }]),
+    "GET /api/wargames/": () => json([{ id: "w1", name: "First wargame", lead: "Lead of w1", host: "w1.example" }]),
+  };
+  const topLinks = () => [...document.querySelectorAll(".topnav-links a, .topnav-links button")].map((link) => [link.textContent, link.getAttribute("href")]);
+
+  it("shows the hero and the problems a learner with no rounds sees, and asks for nothing that needs a session", async () => {
+    const { called } = served(LISTS);
+    const signedIn = await open("/");
+    const seen = signedIn.container.querySelector("main")!.innerHTML;
+    signedIn.unmount();
+    localStorage.clear();
+    called.length = 0;
+    FakeEventSource.opened = [];
+    const visitor = await open("/", false);
+    expect(visitor.container.querySelector("main")!.innerHTML).toBe(seen);
+    expect([...document.querySelectorAll(".tile-title")].map((title) => title.textContent)).toEqual(["Problem 3", "Problem 4"]);
+    expect(topLinks()).toEqual([[t("page.login"), "/login"], [t("page.signup"), "/signup"]]);
+    expect([...called].sort()).toEqual(["GET /api/problems/", "GET /api/wargames/"]);
+    expect(FakeEventSource.opened).toEqual([]);
+  });
+
+  it.each([
+    ["the tile", () => screen.getByText("Problem 4").closest(".tile")!],
+    ["its button", () => within(screen.getByText("Problem 4").closest<HTMLElement>(".tile")!).getByText(t("home.open_range"))],
+  ])("asks to sign in on a click on %s, and comes back to that problem with no range opened", async (_name, target) => {
+    const scrolled: Array<string | null | undefined> = [];
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function scroll(this: HTMLElement) {
+      scrolled.push(this.querySelector(".tile-title")?.textContent);
+    });
+    const { called } = served({ ...LISTS, [LOGIN]: () => json(LEARNER) });
+    await open("/", false);
+    fireEvent.click(target());
+    await settle();
+    expect(location.pathname + location.search).toBe("/login?next=%2F%3Fproblem%3D4");
+    expect(scrolled).toEqual([]);
+    fill(t("auth.username"), "learner");
+    fill(t("auth.password"), "violet-harbour-1187");
+    fireEvent.submit(document.querySelector("form")!);
+    await vi.waitFor(() => expect(scrolled).toEqual(["Problem 4"]));
+    expect(location.pathname + location.search).toBe("/?problem=4");
+    expect(screen.getByText(t("auth.sign_out"))).toBeTruthy();
+    expect(called.filter((call) => call.startsWith("POST"))).toEqual([LOGIN]);
+  });
+
+  it("takes the place of a learner's once their session is gone, and asks for nothing more", async () => {
+    const { called } = served({ ...LISTS, "GET /api/rounds/": () => refusal(401, "not_signed_in") });
+    await open("/");
+    expect(location.pathname + location.search).toBe("/");
+    expect(topLinks().map(([label]) => label)).toEqual([t("page.login"), t("page.signup")]);
+    expect(screen.getByText("Problem 3")).toBeTruthy();
+    const asked = called.length;
+    await settle();
+    expect(called).toHaveLength(asked);
   });
 });
 
@@ -144,8 +205,8 @@ describe("a session", () => {
   });
 
   it("goes to sign in once when any call says it is gone, and asks for nothing more", async () => {
-    const { called } = served({ "GET /api/problems/": () => refusal(401, "not_signed_in") });
-    await open("/");
+    const { called } = served({ "GET /api/records/": () => refusal(401, "not_signed_in") });
+    await open("/records");
     expect(location.pathname).toBe("/login");
     const asked = called.length;
     await settle();

@@ -1,4 +1,5 @@
 import pytest
+from rest_framework.test import APIClient
 
 from testing import factories
 from tests import examples, rounds
@@ -171,3 +172,18 @@ def test_a_learner_reads_the_published_problems_alone_and_staff_play_an_unpublis
     assert reader.get(f"/api/problems/{first}/").json() == {**shown, "body": "Placeholder body"}
     refused(reader.get(f"/api/problems/{hidden}/"), 404, "unknown_problem")
     assert as_staff.get(f"/api/problems/{hidden}/").json()["title"] == "Hidden"
+
+
+def test_a_visitor_reads_only_what_the_main_page_shows_of_the_published_problems_and_their_wargames(as_staff):
+    posture = {"start_posture": {"suricata_rules": "", "waf_files": {SERVER: "modsecurity_rules 'SecRuleEngine On';\n"}}}
+    _, shown = (created(as_staff, {**factories.round_problem(problem), **posture})["problem"]["id"]
+                for problem in ({"title": "Hidden", "wargame": "w2"}, {"published": True}))
+    visitor = APIClient()
+    about = examples.exported("w1")["wargame"]
+
+    assert visitor.get("/api/problems/").json() == [{"id": shown, "wargame": "w1", "title": "Placeholder round"}]
+    assert visitor.get("/api/wargames/").json() == [
+        {"id": "w1", "name": about["name"], "lead": about["lead"], "host": "w1.range.fsl.aps.or.kr"}]
+    for listed in ("problems", "wargames"):
+        refused(visitor.post(f"/api/{listed}/"), 405, "method_not_allowed")
+    refused(visitor.get(f"/api/problems/{shown}/"), 401, "not_signed_in")

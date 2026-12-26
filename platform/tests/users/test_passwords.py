@@ -79,7 +79,8 @@ def test_a_password_staff_reset_is_shown_once_and_must_be_changed_before_anythin
     refused(before.get("/api/me/"), 401, "not_signed_in")
     browser = signed_in("learner", issued)
     assert browser.get("/api/me/").json()["must_change_password"] is True
-    refused(browser.get("/api/rounds/"), 403, "password_change_required")
+    for asked in ("rounds", "problems", "wargames"):
+        refused(browser.get(f"/api/{asked}/"), 403, "password_change_required")
     assert signed_in("other").get("/api/rounds/").status_code == 200
     waiting = signed_in("other", reset(as_staff, "other").json()["temporary_password"])
     assert change(browser, current=issued).json()["must_change_password"] is False

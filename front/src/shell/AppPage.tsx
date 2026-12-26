@@ -3,7 +3,7 @@ import { useEffect } from "preact/hooks";
 import { announceSignedOut, api } from "../api/client";
 import { useSession } from "../api/hooks";
 import { to } from "../links";
-import { brandLabel, homeCrumb, signOutLabel, topNav } from "../nav";
+import { brandLabel, homeCrumb, signOutLabel, topNav, visitorNav } from "../nav";
 import { askToLeave, moveTo, usePlace } from "../router";
 import { t } from "../strings";
 import { PageShell, TopNav, type Crumb, type NavLink } from "../ui";
@@ -43,7 +43,7 @@ export function AppPage({ title, crumbs, band, bare, children }: AppPageProps) {
   }, [title]);
   const signOutLink: NavLink = { label: t(signOutLabel), onClick: () => void signOut() };
   const links: NavLink[] = !me
-    ? []
+    ? bare ? [] : visitorNav.map((entry) => ({ label: t(entry.label), href: entry.href }))
     : bare ? [signOutLink] : [
       ...topNav.filter((entry) => !entry.staff || me.is_staff).map((entry) => ({
         label: entry.staff ? <WaitingBeside label={t(entry.label)} /> : t(me.is_staff && entry.staffLabel ? entry.staffLabel : entry.label),

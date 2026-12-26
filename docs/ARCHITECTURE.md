@@ -451,7 +451,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/api/     client.ts(CSRF 갱신, 90초 제한, 오류 형태)  follow.ts(라운드마다 이벤트 스트림 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(모든 EventSource를 열고, 끊기면 다시 붙음. 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림)
                hooks.ts(useResource, useEvents 등)  serverClock.ts(응답 Date 헤더로 맞춘 서버 시각)
                schema.d.ts(생성, 커밋 안 함)
-  src/         layouts.ts(공격 콘솔, 방어 콘솔, sandbox 콘솔의 왼쪽 메뉴 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴와 관리자 왼쪽 메뉴 표)  onceFree.ts(반납한 range가 아직 비워지는 중이면 5분까지 다시 요청)
+  src/         layouts.ts(공격 콘솔, 방어 콘솔, sandbox 콘솔의 왼쪽 메뉴 순서)  routes.ts(경로 표. `access`가 `visitor`인 메인 화면은 로그인하지 않아도 보이고, 문제를 누르면 로그인한 뒤 `/?problem=<id>`로 돌아옴)  nav.ts(상단 메뉴와 관리자 왼쪽 메뉴 표)  onceFree.ts(반납한 range가 아직 비워지는 중이면 5분까지 다시 요청)
                strings.ts(t(key, params), strings/console.json 읽기)  links.ts  router.ts  format.ts
                wargame.ts(워게임 이름과 설명)  matchups.ts(대전 방식 목록, 타입은 스키마의 enum)
                roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
@@ -711,7 +711,7 @@ sequenceDiagram
 | `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 Agent 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션을 읽음. nginx는 이 경로와 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48`. `--channel-request-lookahead=1`이어야 waitress가 응답 중에도 소켓을 읽어 브라우저가 끊은 것을 알고, 스트림은 1초 안에 끝나 스레드를 돌려줌 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
-| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 워게임 목록(학습자에게는 공개한 문제가 있는 워게임만), 문제 읽기와 작성. 학습자 문제 목록에 Agent 난이도, 제한 시간, `sets_rule_engine` |
+| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 워게임 목록(학습자에게는 공개한 문제가 있는 워게임만), 문제 읽기와 작성. 학습자 문제 목록에 Agent 난이도, 제한 시간, `sets_rule_engine`. `GET /api/problems/`와 `GET /api/wargames/`는 로그인하지 않아도 답함: 공개한 문제의 `id`, `wargame`, `title`과 그 워게임의 `id`, `name`, `lead`, `host`만(`VisitorProblem`, `VisitorWargame`) |
 | `match` | `/api/bot-steps/` | Agent 난이도 표(range 화면) |
 | `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수). 관리자는 모두, `player`로 플레이어 이름의 일부를 찾음. `round`는 라운드 번호 하나의 기록 |
 | `bots` | `/api/bot-runs/claim/`, `/api/bot-runs/<id>/{notes,finish}/` | 실행기 전용(실행기 키). 플레이어 토큰으로는 못 부름 |
@@ -1587,7 +1587,7 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
 
 | 표면 | 보호 |
 |---|---|
-| `/api/`(사람) | Django 로그인. 세션 쿠키는 HttpOnly, SameSite=Lax. 쓰기 요청은 CSRF 토큰 필요. CORS 헤더 없음 |
+| `/api/`(사람) | Django 로그인. 로그인하지 않으면 로그인과 가입 API, 메인 화면의 문제 목록과 워게임 목록만 답함. 세션 쿠키는 HttpOnly, SameSite=Lax. 쓰기 요청은 CSRF 토큰 필요. CORS 헤더 없음 |
 | `/api/`(Agent) | `Authorization: Bearer <플레이어 토큰>`. 토큰은 라운드를 만들 때 한 번만 보여 주고 해시로만 저장. 자기 쪽 경로와 라운드 읽기만 닿음. 라운드가 끝나면 15분 동안 읽기만 가능 |
 | 플레이어 | 상대 쪽 경로는 403. 시작 전 쓰기는 `409 round_not_started`, 끝난 뒤는 `409 round_closed`. 할당을 열고 닫거나 라운드를 끝내지 못하고 기권만 함. `pvp`에서 한 사람이 양쪽을 맡지 못함(`already_playing`) |
 | 이벤트 피드 | 이벤트 종류마다 보는 쪽이 정해짐. 공격 쪽은 알림과 룰 이벤트를, 방어 쪽은 공격 행동과 출발지 이벤트를 못 봄 |

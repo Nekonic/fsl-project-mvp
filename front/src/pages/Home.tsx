@@ -1,10 +1,11 @@
+import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { api, ApiError, openAllocation, type Schemas } from "../api/client";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { watchRounds } from "../api/watch";
 import { to } from "../links";
 import type { PageProps } from "../routes";
-import { navigate } from "../router";
+import { navigate, usePlace } from "../router";
 import { ro } from "../format";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
@@ -20,8 +21,8 @@ import { rangeAskOf } from "./rangeAsk";
 import { closeWarningOf, endReasonText, problemOrNone, roundTitle } from "./roundText";
 import { rememberWargames, rememberWargamesOf, wargameHost, wargameLead, wargameName } from "../wargame";
 
-type Problem = Schemas["LearnerProblemSummary"];
-type Wargame = Schemas["LearnerWargame"];
+type Problem = Schemas["VisitorProblem"];
+type Wargame = Schemas["VisitorWargame"];
 type RoundLine = Schemas["RoundLine"];
 type Side = Schemas["PlayerSideEnum"];
 type HeldRange = Schemas["AllocationShown"] & { rounds?: RoundLine[] };
@@ -185,7 +186,44 @@ function ReturnFirst({ range, onReturn }: { range: HeldRange | undefined; onRetu
   );
 }
 
-function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRange[] }) {
+interface ProblemGroupsProps {
+  catalogue: Catalogue;
+  onOpen: (problem: Problem) => void;
+  opening?: string | null;
+  under?: (wargame: string) => ComponentChildren;
+}
+
+function ProblemGroups({ catalogue, onOpen, opening = null, under }: ProblemGroupsProps) {
+  const asked = Number(usePlace().search.get("problem"));
+  return (
+    <Stack gap="lg">
+      {catalogue.wargames
+        .map((group) => (
+          <Group key={group.wargame}>
+            <TargetHead eyebrow={t("home.target")} title={wargameName(group.wargame)} text={wargameLead(group.wargame) || undefined}
+              tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
+            <Group>
+              <Tiles>
+                {group.rounds.map((problem) => (
+                  <Tile key={problem.id} icon={problemTileLook.icon} tone={problemTileLook.tone} title={problem.title} asked={problem.id === asked}
+                    onOpen={opening === null ? () => onOpen(problem) : undefined}
+                    action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
+                      onClick={() => onOpen(problem)}>{t("home.open_range")}</Button>} />
+                ))}
+              </Tiles>
+              {under?.(group.wargame)}
+            </Group>
+          </Group>
+        ))}
+    </Stack>
+  );
+}
+
+function VisitorProblems({ catalogue }: { catalogue: Catalogue }) {
+  return <ProblemGroups catalogue={catalogue} onOpen={(problem) => navigate(to.login(to.problem(problem.id)))} />;
+}
+
+function LearnerProblems({ catalogue, held }: { catalogue: Catalogue; held: HeldRange[] }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
   const waitedFor = useSecondsWhile(under !== null);
@@ -217,35 +255,20 @@ function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRan
   };
 
   return (
-    <Stack gap="lg">
-      {catalogue.wargames
-        .map((group) => (
-          <Group key={group.wargame}>
-            <TargetHead eyebrow={t("home.target")} title={wargameName(group.wargame)} text={wargameLead(group.wargame) || undefined}
-              tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
-            <Group>
-              <Tiles>
-                {group.rounds.map((problem) => (
-                  <Tile key={problem.id} icon={problemTileLook.icon} tone={problemTileLook.tone} title={problem.title}
-                    onOpen={opening === null ? () => void openRange(problem) : undefined}
-                    action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
-                      onClick={() => void openRange(problem)}>{t("home.open_range")}</Button>} />
-                ))}
-              </Tiles>
-              {under?.wargame === group.wargame && (under.waiting || waitedFor >= OPENING_SHOWN_AFTER_S) && (
-                <InView when={under.key}><Loading>{t(under.waiting ? "home.range_wait" : "home.range_opening", { seconds: waitedFor })}</Loading></InView>
-              )}
-              {refused?.wargame === group.wargame && (
-                <InView when={refused}>
-                  {holding !== null
-                    ? <ReturnFirst range={held.find((range) => range.allocation === holding)} onReturn={() => void openRange(refused.problem, holding)} />
-                    : <ErrorNotice error={refused.error} />}
-                </InView>
-              )}
-            </Group>
-          </Group>
-        ))}
-    </Stack>
+    <ProblemGroups catalogue={catalogue} opening={opening} onOpen={(problem) => void openRange(problem)} under={(wargame) => (
+      <>
+        {under?.wargame === wargame && (under.waiting || waitedFor >= OPENING_SHOWN_AFTER_S) && (
+          <InView when={under.key}><Loading>{t(under.waiting ? "home.range_wait" : "home.range_opening", { seconds: waitedFor })}</Loading></InView>
+        )}
+        {refused?.wargame === wargame && (
+          <InView when={refused}>
+            {holding !== null
+              ? <ReturnFirst range={held.find((range) => range.allocation === holding)} onReturn={() => void openRange(refused.problem, holding)} />
+              : <ErrorNotice error={refused.error} />}
+          </InView>
+        )}
+      </>
+    )} />
   );
 }
 
@@ -278,10 +301,23 @@ function Past({ records }: { records: RecordLine[] }) {
   );
 }
 
-export function Home(_props: PageProps) {
-  const problems = useResource("/api/problems/", {});
-  const wargames = useResource("/api/wargames/", {});
-  rememberWargames(wargames.data);
+interface ProblemListProps {
+  error: ApiError | undefined;
+  loading: boolean;
+  children: ComponentChildren;
+}
+
+function ProblemList({ error, loading, children }: ProblemListProps) {
+  return (
+    <Section title={t("home.problems")} large>
+      <ErrorNotice error={error} />
+      {loading && <Loading>{t("common.loading")}</Loading>}
+      {children}
+    </Section>
+  );
+}
+
+function LearnerHome({ problems }: { problems: (held: HeldRange[]) => ComponentChildren }) {
   const mineRounds = useResource("/api/rounds/", { query: { mine: true } });
   const heldRanges = useResource("/api/allocations/", {});
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });
@@ -296,7 +332,6 @@ export function Home(_props: PageProps) {
   rememberWargamesOf(heldRanges.data);
   rememberWargamesOf(records.data);
   for (const line of [...(mineRounds.data ?? []), ...(joinable.data ?? [])]) rememberRoundLine(line);
-  const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
   const roundsMine = mineRounds.data ?? [];
   const roundsOpen = roundsMine.filter((line) => line.phase !== "ended").sort((one, other) => other.round - one.round);
   const mineIds = new Set(roundsMine.map((line) => line.round));
@@ -311,31 +346,46 @@ export function Home(_props: PageProps) {
   const joinableShown = (joinable.data ?? []).filter((line) => !mineIds.has(line.round) && openSides(line).length > 0).sort((one, other) => other.round - one.round);
 
   return (
+    <>
+      {(roundsOpen.length > 0 || (heldRanges.data ?? []).length > 0) && (
+        <Section title={t("home.my_players")}>
+          <MyPlayers rounds={roundsOpen} held={heldRanges.data ?? []} />
+        </Section>
+      )}
+      {joinableShown.length > 0 && (
+        <Section title={t("home.joinable")}>
+          <Joinable rounds={joinableShown} />
+        </Section>
+      )}
+      {problems(heldRanges.data ?? [])}
+      {(records.error || (records.data ?? []).length > 0) && (
+        <Section title={t("home.past")}>
+          <ErrorNotice error={records.error} />
+          {records.data && <Past records={latestFirst(records.data)} />}
+        </Section>
+      )}
+    </>
+  );
+}
+
+export function Home(_props: PageProps) {
+  const signedIn = useSession().me !== undefined;
+  const problems = useResource("/api/problems/", {});
+  const wargames = useResource("/api/wargames/", {});
+  rememberWargames(wargames.data);
+  const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
+  const listed = (tiles: ComponentChildren) => (
+    <ProblemList error={problems.error ?? wargames.error} loading={problems.loading && !problems.data}>{tiles}</ProblemList>
+  );
+
+  return (
     <AppPage title={t("page.home")}>
       <Hero title={t("brand")} lead={[t("brand.full")]} art />
       <PageBody>
         <Stack gap="lg">
-          {(roundsOpen.length > 0 || (heldRanges.data ?? []).length > 0) && (
-            <Section title={t("home.my_players")}>
-              <MyPlayers rounds={roundsOpen} held={heldRanges.data ?? []} />
-            </Section>
-          )}
-          {joinableShown.length > 0 && (
-            <Section title={t("home.joinable")}>
-              <Joinable rounds={joinableShown} />
-            </Section>
-          )}
-          <Section title={t("home.problems")} large>
-            <ErrorNotice error={problems.error ?? wargames.error} />
-            {problems.loading && !problems.data && <Loading>{t("common.loading")}</Loading>}
-            <ProblemTiles catalogue={catalogue} held={heldRanges.data ?? []} />
-          </Section>
-          {(records.error || (records.data ?? []).length > 0) && (
-            <Section title={t("home.past")}>
-              <ErrorNotice error={records.error} />
-              {records.data && <Past records={latestFirst(records.data)} />}
-            </Section>
-          )}
+          {signedIn
+            ? <LearnerHome problems={(held) => listed(<LearnerProblems catalogue={catalogue} held={held} />)} />
+            : listed(<VisitorProblems catalogue={catalogue} />)}
         </Stack>
       </PageBody>
     </AppPage>

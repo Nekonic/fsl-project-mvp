@@ -1846,7 +1846,8 @@ down with the `bin/cloud down` of the version that built it.
 
 ### 5.6 Sign-in and the stack's credentials
 
-Every `/api/` endpoint but the sign-in routes needs a signed-in session
+Every `/api/` endpoint but the sign-in routes and the main page's two lists
+(`GET /api/problems/`, `GET /api/wargames/`) needs a signed-in session
 (Django's session cookie, `cr_session`) or, for a bot player, its player token
 (`Authorization: Bearer`). The first migration of a store
 (`users/0002_first_account`) makes the staff account `admin` with the

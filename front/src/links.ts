@@ -34,6 +34,7 @@ function wargameQuery({ tab, problem }: WargameAsk): string {
 
 export const to = {
   home: () => "/",
+  problem: (problem: number) => `/?problem=${problem}`,
   login: (next?: string) => (next && next !== "/" && !next.startsWith("/login") ? `/login?next=${encodeURIComponent(next)}` : "/login"),
   signup: () => "/signup",
   password: () => "/password",

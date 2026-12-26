@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import { followLink } from "../router";
 import { cx } from "./classes";
 import { Icon, type IconName } from "./Icon";
@@ -12,6 +13,7 @@ export interface TileProps {
   title: ComponentChildren;
   action?: ComponentChildren;
   onOpen?: () => void;
+  asked?: boolean;
 }
 
 export function Tiles({ children }: { children: ComponentChildren }) {
@@ -25,9 +27,13 @@ function openedFrom(event: MouseEvent, onOpen: (() => void) | undefined): void {
   onOpen();
 }
 
-export function Tile({ icon, tone = "blue", label, title, action, onOpen }: TileProps) {
+export function Tile({ icon, tone = "blue", label, title, action, onOpen, asked }: TileProps) {
+  const held = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asked) held.current?.scrollIntoView?.({ block: "nearest" });
+  }, [asked]);
   return (
-    <div class={cx("tile", onOpen && "tile-opens")} onClick={(event) => openedFrom(event, onOpen)}>
+    <div ref={held} class={cx("tile", onOpen && "tile-opens")} onClick={(event) => openedFrom(event, onOpen)}>
       <div class="tile-band" />
       <span class="tile-icon" data-tone={tone}><Icon name={icon} size={28} /></span>
       <div class="tile-body">
