@@ -413,7 +413,7 @@ allow ran only once the install stopped waiting on the update's exit.
 | platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; Docker Hub; docker.elastic.co; geoip.elastic.co; api.anthropic.com; pypi.org and files.pythonhosted.org; acme-v02.api.letsencrypt.org and api.cloudflare.com | `apt` (Docker, git, nodejs, chrony); the site certificate (§5.8); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; PostgreSQL; Elasticsearch, Kibana and Filebeat; the Agents (`cr-bots`); `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
 | a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | mirror.kakao.com (Ubuntu), the registries its `compose.yaml` names, and whatever its `install.sh` downloads | the site's packages and container images |
-| the VM that runs `bin/bake` (README "설치" 4) | the cloud's API; astral.sh; github.com; pypi.org and files.pythonhosted.org | uv; the repository; `uv run`'s sync |
+| the VM that runs `bin/bake` (README "설치" 5) | the cloud's API; astral.sh; github.com; pypi.org and files.pythonhosted.org | uv; the repository; `uv run`'s sync |
 | the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org; cloud-images.ubuntu.com; kali.download | `bin/cloud`; `init`'s base image and the two bases uploaded by hand; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
 
 A range stack has no way to the Internet: none of its LANs has a Neutron
@@ -1410,7 +1410,7 @@ This command replaces the platform VM without losing data. `rebuild` in
    `cr-platform` container is stopped, it starts the container first. If the old
    VM has neither a running `cr-platform` container nor a store file, it says so,
    skips the backup and makes the range key if it is missing. If ssh to the old VM
-   does not answer, it refuses; README "플랫폼 VM을 잃었을 때" has the way on.
+   does not answer, it refuses; README "플랫폼 VM이 망가졌을 때" has the way on.
 4. Before the backup of step 3 it stops the old VM's `platform`, the one service that writes the store, so
    nothing is written after the dump (a checkout from before 2026-12-13 also ran `refill`, which a replace no
    longer stops: the VM runs no such checkout since the replace of 2026-12-16). Then

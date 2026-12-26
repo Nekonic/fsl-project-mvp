@@ -1,6 +1,10 @@
 # 워게임 만들기 가이드
 
-사이트 하나를 OpenStack 이미지로 만들고, 그 이미지로 문제를 공개하는 순서입니다. 먼저 [시작하기 전에](#시작하기-전에)의 조건을
+사이트 하나를 OpenStack 이미지로 만들고, 그 이미지로 DBA에 문제를 공개하는 순서입니다. DBA(Defend & Breach Arena)는 이 저장소의
+훈련장입니다. 학습자가 문제를 열면 DBA가 VM 4대(kali, waf, infra, target)를 띄우는데, 이 4대를 range라고 부릅니다. 만든 이미지는
+공격받는 사이트인 target이 됩니다.
+
+먼저 [시작하기 전에](#시작하기-전에)의 조건을
 확인하고, [연습](#연습-쇼핑몰-문제-만들기)을 순서대로 따라 합니다. 연습에 필요한 파일은 전부 이 문서에 있습니다. 그다음
 [내 사이트로 바꾸기](#내-사이트로-바꾸기)에서 연습 파일을 자기 사이트에 맞게 고칩니다.
 
@@ -8,12 +12,12 @@
 
 ### OpenStack
 
-Kolla-Ansible 2025.1 이상으로 설치한 OpenStack에 다음 서비스가 있어야 합니다. Cinder, Octavia, Designate는 쓰지 않습니다.
+Kolla-Ansible로 설치한 OpenStack 2025.1 이상에 다음 서비스가 있어야 합니다.
 
 | 서비스 | DBA가 쓰는 곳 |
 |---|---|
 | Keystone | 로그인 |
-| Glance | 처음 이미지와 만든 이미지를 보관함 |
+| Glance | 베이스 이미지와 만든 이미지를 보관함 |
 | Nova, Placement | 이미지를 만드는 VM과 range의 VM을 띄움 |
 | Neutron | VM의 네트워크, 보안 그룹, floating IP |
 | Heat | range 하나를 VM 4대와 네트워크로 한 번에 만들고 지움 |
@@ -22,7 +26,7 @@ Kolla-Ansible 2025.1 이상으로 설치한 OpenStack에 다음 서비스가 있
 
 | 항목 | 조건 |
 |---|---|
-| 처음 이미지 | Glance에 `ubuntu-24.04`가 `active` |
+| 베이스 이미지 | Glance에 `ubuntu-24.04`가 `active` |
 | flavor | `dba.small`(1 vCPU, RAM 2 GB, 디스크 30 GB) |
 | 네트워크 | 인터넷으로 나가는 네트워크. 이미지를 만드는 VM이 여기서 패키지를 받음 |
 | 보안 그룹 | `cr-bake`. 개발 VM이 있는 서브넷에서 22번 포트로 들어오는 접속을 허용함 |
@@ -31,11 +35,11 @@ Kolla-Ansible 2025.1 이상으로 설치한 OpenStack에 다음 서비스가 있
 ### DBA와 개발 VM
 
 - DBA가 설치되어 있고 관리자 계정으로 로그인됩니다. 설치 순서는 [README](../README.md#설치)에 있습니다.
-- 개발 VM이 있습니다. 개발 VM은 DBA와 같은 OpenStack 프로젝트에 띄운 Ubuntu VM이고, 이미지를 만드는 명령을 여기서 실행합니다. 없으면
-  README의 설치 4번대로 만듭니다.
+- 개발 VM이 있습니다. 개발 VM은 DBA와 같은 OpenStack 프로젝트에 띄운 Ubuntu VM이고, 이미지를 만드는 명령을 여기서 실행합니다. DBA를
+  설치할 때 README의 설치 5번에서 만든 VM을 그대로 씁니다. 지웠으면 5번을 다시 합니다.
 - 개발 VM의 홈 폴더에 이 저장소(`~/fsl-project-mvp`)와 `uv`가 있습니다.
 - 개발 VM에 파일 3개가 있습니다. `~/fsl-project-mvp/deploy/openstack/cloud.yaml`, `~/.config/openstack/clouds.yaml`,
-  `~/.ssh/fsl_claude`입니다. README의 설치 4번이 이 파일들을 복사합니다.
+  `~/.ssh/fsl_claude`입니다. README의 설치 5번이 이 파일들을 복사합니다.
 
 ### 확인
 
@@ -54,12 +58,15 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
 
 | 명령 | 나와야 하는 결과 |
 |---|---|
-| `ls` | 파일 3개의 이름. `No such file`이 나오면 README의 설치 4번을 다시 함 |
+| `ls` | 파일 3개의 이름. `No such file`이 나오면 README의 설치 5번을 다시 함 |
 | `catalog list` | `keystone`, `glance`, `nova`, `placement`, `neutron`, `heat`가 모두 있음 |
 | `image show` | `active` |
 | `flavor show` | `dba.small` |
-| `security group show` | `cr-bake`. `No SecurityGroup found`가 나오면 1.4의 명령으로 만듦 |
-| `limits show` | `total_`로 시작하는 값에서 `used`가 붙은 값을 빼면 VM 4대, 4 vCPU, RAM 8192 MB 이상 남음 |
+| `security group show` | `cr-bake`. `No SecurityGroup found`가 나오면 [1.4](#14-binbake)의 명령으로 만듦 |
+| `limits show` | `instances`에서 `instances_used`를 뺀 값이 4 이상, `total_cores`에서 `total_cores_used`를 뺀 값이 4 이상, `total_ram`에서 `total_ram_used`를 뺀 값이 8192 이상 |
+
+서비스, 베이스 이미지, flavor가 없으면 OpenStack 관리자에게 README의 [요구 사항](../README.md#요구-사항)과 설치 1번대로 준비해 달라고
+합니다.
 
 ## 연습: 쇼핑몰 문제 만들기
 
@@ -83,6 +90,8 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
    mkdir -p ~/my-shop/site
    nano ~/my-shop/site/index.php
    ```
+
+   열린 편집기에 다음 내용을 붙여 넣고 Ctrl+O, Enter, Ctrl+X로 저장합니다. 2번부터 4번까지의 파일도 같은 방법으로 씁니다.
 
    ```php
    <?php
@@ -109,8 +118,8 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
    INSERT INTO users VALUES (3,'user2','800befb1d39b090270e00dc150fd08e7f02d4f6c84cd844493bdee60190c4bf3');
    ```
 
-3. 설치 명령인 `~/my-shop/install.sh`를 씁니다. 5번에서 `bin/bake`가 새 VM에 `my-shop` 폴더를 올리고, 그 폴더 안에서 이 파일을 root로 한 번
-   실행합니다.
+3. 설치 명령인 `~/my-shop/install.sh`를 씁니다. 개발 VM에서 직접 실행하지 않습니다. 5번의 명령이 이미지를 만들 VM을 따로 띄우고, `my-shop`
+   폴더를 올린 뒤 폴더 안에서 `install.sh`를 root로 한 번 실행합니다.
 
    ```bash
    #!/bin/sh
@@ -129,7 +138,7 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
    values: mariadb -N shop -e "SELECT username, password FROM users"
    ```
 
-   `values:` 뒤는 서버에서 실행할 명령입니다. 플랫폼은 라운드를 시작할 때마다 이 명령을 쇼핑몰 서버에서 root로 실행합니다. 명령은 다음 3줄을
+   `values:` 뒤는 쇼핑몰이 설치된 VM에서 실행할 명령입니다. DBA는 라운드를 시작할 때마다 이 명령을 root로 실행합니다. 명령은 다음 3줄을
    출력합니다.
 
    ```text
@@ -138,7 +147,7 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
    user2   800befb1d39b090270e00dc150fd08e7f02d4f6c84cd844493bdee60190c4bf3
    ```
 
-   플랫폼은 이 출력을 정답으로 씁니다. 공격자가 빼낸 데이터에 이 해시가 1개라도 있으면 결과에 탈취 O가 나옵니다. 명령에 나오는 이름은 앞에서 만든
+   DBA는 이 출력을 정답으로 씁니다. 공격자가 빼낸 데이터에 이름과 해시가 1쌍이라도 있으면 결과에 탈취 O가 나옵니다. 명령에 나오는 이름은 앞에서 만든
    이름입니다.
 
    | 명령의 부분 | 뜻 |
@@ -156,30 +165,35 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
    uv run bin/bake ~/my-shop
    ```
 
-   `reset prints 3 values`의 3은 4번 명령이 출력한 줄 수입니다. 마지막 줄에 만든 이미지의 이름이 나옵니다.
+   끝날 때 나오는 글에서 다음 줄을 확인합니다. `3 values`는 4번 명령이 출력한 줄 수이고, `my-shop-20261226-191959`가 이미지 이름입니다.
 
    ```text
-   the site answers 200 on port 80 after a reboot
    reset prints 3 values in 1 s
    all 9 checks passed
    image my-shop-20261226-191959, id f8295600-…: pick it as the wargame's image on the staff screen
    ```
 
-6. 브라우저에서 DBA에 관리자로 로그인합니다. 상단 메뉴의 관리자를 누르고, 워게임 목록 위의 추가를 누릅니다. 이름에 `쇼핑몰`을 적고, 이미지에서
-   5번의 마지막 줄에 나온 이름을 고르고, 만들기를 누릅니다.
-7. 플랫폼이 그 이미지로 range를 띄워 점검합니다. 통과하면 문제가 공개되고 그 문제가 열립니다.
-8. 그 화면에서 직접 해보기를 누릅니다. range가 준비되면 Agent를 고르고, 역할은 공격을 고르고, 시작을 누릅니다. Kali 터미널에서 쇼핑몰을 공격해
-   해시를 빼낸 뒤 제출에 붙여 넣습니다. 라운드가 끝난 뒤 결과에 탈취 O가 나오면 다 된 것입니다.
+   중간에 멈추면 마지막 줄에 이유가 나옵니다. 해결 방법은 [막힐 때](#5-막힐-때)에 있습니다.
+
+6. 브라우저에서 DBA를 열고 관리자로 로그인합니다. 상단 메뉴의 관리자를 누르고, 워게임 목록 위의 추가를 누릅니다. 이름에 `쇼핑몰`을 적고,
+   이미지에서 5번에 나온 이름을 고르고, 만들기를 누릅니다.
+7. DBA가 이 이미지로 range를 띄워 점검합니다. 통과하면 문제가 공개되고 그 문제가 열립니다. 통과하지 못하면 만들기 아래에 이유가 나오고, 해결
+   방법은 [막힐 때](#5-막힐-때)에 있습니다.
+8. 문제 화면에서 직접 해보기를 누릅니다. range가 준비되면 Agent와 공격을 고르고 시작을 누릅니다.
+9. 왼쪽 메뉴의 Kali에서 다음 명령을 실행합니다. `<사이트 주소>`에는 왼쪽 메뉴의 사이트를 눌렀을 때 주소창에 나오는 이름을 적습니다.
 
    ```bash
-   sqlmap -u 'https://w<번호>.range.fsl.aps.or.kr/?sort=id' -p sort --batch -D shop -T users --dump
+   sqlmap -u 'https://<사이트 주소>/?sort=id' -p sort --batch --answers=crack=N -D shop -T users --dump
    ```
 
-9. 연습이 끝나면 워게임을 지웁니다(4절).
+10. sqlmap이 출력한 `users` 표를 머리글까지 복사합니다. 왼쪽 메뉴의 탈취 데이터에 붙여 넣고 제출을 누릅니다.
+11. 기권을 눌러 라운드를 끝냅니다. 30초쯤 뒤 결과에 탈취 O가 나오면 다 된 것입니다. 방어 Agent가 먼저 막아서 해시를 빼내지 못했으면 다시하기를
+    눌러 한 번 더 합니다.
+12. 연습이 끝나면 range 화면에서 반납을 누릅니다. 그다음 관리자의 워게임 목록에서 쇼핑몰을 열고 삭제를 누릅니다.
 
 ## 내 사이트로 바꾸기
 
-연습 폴더를 복사해서 다음 파일을 고칩니다. 5번부터의 순서는 같습니다.
+연습 폴더를 복사해서 다음 파일을 고칩니다. 이미지를 만들고 문제를 공개하는 순서는 연습과 같습니다.
 
 | 파일 | 고칠 내용 |
 |---|---|
@@ -187,7 +201,7 @@ uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|r
 | `install.sh` | 자기 사이트의 설치 명령으로 바꿈 |
 | `image.yaml` | 자기 사이트의 DB, 테이블, 열 이름으로 바꿈 |
 
-`image.yaml`에 적을 수 있는 설정을 모두 쓰면 다음과 같습니다. `values`만 꼭 적고, 나머지는 여기 적힌 값이 기본값이라 같으면 지워도 됩니다.
+`image.yaml`에 적을 수 있는 설정을 모두 쓰면 다음과 같습니다. `values`만 꼭 적습니다. 나머지는 여기 적힌 값과 같으면 지워도 됩니다.
 
 ```yaml
 base: ubuntu-24.04
@@ -197,6 +211,8 @@ flavor: dba.small
 values: mariadb -N shop -e "SELECT username, password FROM users"
 ```
 
+포트가 80이 아니면 연습 6번에서 만들기 대신 직접 설정을 누르고 사이트 탭에 포트를 적습니다.
+
 도커로 도는 사이트도 됩니다. `install.sh` 대신 `compose.yaml`을 두고, `values` 명령 앞에 `docker compose exec -T <서비스>`를 붙입니다. 다음은 DB
 서비스 이름이 `db`인 게시판의 `image.yaml`입니다.
 
@@ -204,8 +220,8 @@ values: mariadb -N shop -e "SELECT username, password FROM users"
 values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT username, password FROM auth_user"
 ```
 
-이미 만든 OpenStack 이미지가 있으면 Glance에 올리고 연습의 6번부터 합니다. 이미지가 맞춰야 할 내용은
-[range 안의 target VM](#range-안의-target-vm)에 있습니다.
+`bin/bake`를 쓰지 않고 만든 이미지 파일은 `openstack image create`로 Glance에 올리고 연습의 6번부터 합니다. 이미지 안에 정답을 출력하는
+`/opt/range/reset`이 있어야 합니다. 나머지 조건은 [range 안의 target VM](#range-안의-target-vm)에 있습니다.
 
 ## 자세한 설명
 
