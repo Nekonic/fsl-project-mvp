@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-values=$1
+values=$1 rotate=${2-}
 
 mkdir -p /opt/range
 for judge in reset check; do
@@ -11,6 +11,10 @@ if [ -n "$values" ]; then
   install -o root -g root -m 0700 .image/reset /opt/range/reset
   printf '%s\n' "$values" > /opt/range/values
   chmod 0600 /opt/range/values
+fi
+if [ -n "$rotate" ]; then
+  printf '%s\n' "$rotate" > /opt/range/rotate
+  chmod 0600 /opt/range/rotate
 fi
 
 if [ -f compose.yaml ]; then

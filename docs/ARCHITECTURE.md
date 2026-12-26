@@ -284,7 +284,7 @@ bin/
   verify                      schema.yaml 내보내기 → 단위 테스트(프로세스 4개, tests/durations.json의 파일별 시간으로 나눔) → front 타입 검사, 빌드, vitest. 문서만 바뀌었으면 문서를 읽는 테스트만
   acceptance                  test/ 실행. --only로 모듈을 고름
   cloud                       플랫폼 VM의 /opt/cr에서 돌림. up은 그 VM을 체크아웃한 버전과 cloud.yaml대로 맞추고 range를 채움. down은 백업하고 range를 지운 뒤 컨테이너를 멈춤. 관리자 range API를 bots/rest.py로 부르고, 로그인은 `manage.py staff_session`이 만든 1시간짜리 세션으로 함
-  bake                        폴더 하나로 이미지를 만듦. `cr_image` property를 단 빌더 VM에서 설치하고 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 역할이면 install.sh를 돌리고 이름을 cloud.yaml에 적음. target이면 compose.yaml이나 install.sh의 앞뒤로 deploy/image/의 prepare.sh와 finish.sh를 돌리고, 재부팅 뒤 사이트가 답하는지와 reset이 값을 찍는지 보고, seal.sh로 흔적을 지운 뒤 id를 찍음. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움. 키 페어와 보안 그룹 cr-bake, Glance에 없는 처음 이미지(deploy/bases.yaml)는 스스로 만듦
+  bake                        폴더 하나로 이미지를 만듦. `cr_image` property를 단 빌더 VM에서 설치하고 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 역할이면 install.sh를 돌리고 이름을 cloud.yaml에 적음. target이면 compose.yaml이나 install.sh의 앞뒤로 deploy/image/의 prepare.sh와 finish.sh를 돌리고, 재부팅 뒤 사이트가 답하는지 보고, reset을 2번 돌려 값이 나오는지 확인하고(바뀐 값이 없으면 한 줄로 알림), seal.sh로 흔적을 지운 뒤 id를 찍음. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움. 키 페어와 보안 그룹 cr-bake, Glance에 없는 처음 이미지(deploy/bases.yaml)는 스스로 만듦
   backup  prune               DB 백업(pg_dump custom format), 복원(--restore), 복원할 백업 찾기(--owed), 닫힌 할당 정리
   facts                       origin/dev, 플랫폼 VM, API에서 지금 상태를 읽어 ~/.cache/fsl-work/facts.txt에 씀
   orders-check                user-orders.md와 user-orders-archive.md의 끝남 줄마다 적힌 검사를 돌림
@@ -412,7 +412,8 @@ wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/c
                REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)
                image/(그 워게임의 target 이미지를 만드는 폴더. image.yaml, install.sh. w1: compose.yaml, compose.init.yaml(빈 볼륨에 DB를 만드는 첫 시작), range/reset.
                w2: server/(nginx, PHP, MariaDB 설정), range/reset, check, judge.sql(변경을 적는 trigger), boot/site-ready.service(페이지 4개를 미리 여는 시작 유닛). w2의 사이트 파일과 DB는 저장소에 없음. 만드는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
-deploy/        roles/<kali|waf|infra>/(역할 이미지를 만드는 폴더)  image/(모든 target 이미지에 bin/bake가 쓰는 파일. prepare.sh(부팅 줄이기, Docker), finish.sh(시작 유닛, 판정 스크립트), site.service, site-ready.service, reset(`values` 명령이 찍은 줄을 판정 값으로 바꿈), asked-once.sh, seal.sh(흔적을 지우고 확인함), boot/(cloud-init 설정과 유닛은 deploy/roles/waf/를 가리키는 링크))  range/topology.yaml(모든 워게임의 공용 range와 구성도 자리)
+wargames/example-shop/  가이드에서 따라 하는 쇼핑몰의 이미지 폴더. bin/cloud up은 가져오지 않음
+deploy/        roles/<kali|waf|infra>/(역할 이미지를 만드는 폴더)  image/(모든 target 이미지에 bin/bake가 쓰는 파일. prepare.sh(부팅 줄이기, Docker), finish.sh(시작 유닛, 판정 스크립트), site.service, site-ready.service, reset(`rotate` 명령으로 값을 새로 만들고 `values` 명령이 찍은 줄을 판정 값으로 바꿈), asked-once.sh, seal.sh(흔적을 지우고 확인함), boot/(cloud-init 설정과 유닛은 deploy/roles/waf/를 가리키는 링크))  range/topology.yaml(모든 워게임의 공용 range와 구성도 자리)
                host/(플랫폼 VM의 /etc 파일과 bin/cloud up이 sudo로 돌리는 setup.sh)  bases.yaml(처음 이미지의 주소)
                openstack/(cloud.example.yaml)  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
@@ -1294,7 +1295,7 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
   파일 주인과 권한을 보고, root 소유가 아니거나 root 말고 누구라도 쓸 수 있으면(권한에 `022` 비트) 돌리지 않음.
   - `reset`은 라운드 시작 때 한 번 돌고 `{"values": {"<id>": "<값>"}}`(값은 비지 않은 문자열)를 찍음. 이 값이 그
     라운드에서 제출한 데이터를 맞춰 보는 정답임(`Round.baseline`의 `values`). 값을 라운드마다 새로 정하는 일도 reset이
-    맡으므로 플랫폼은 비밀번호를 만들지 않음. w1 reset은 jiwoo, minseo의 seed 비밀번호를 그대로 두고, w1의 정상 요청
+    맡으므로 플랫폼은 비밀번호를 만들지 않음. `image.yaml`만 적은 사이트의 reset은 `rotate` 명령으로 새로 정함. w1 reset은 jiwoo, minseo의 seed 비밀번호를 그대로 두고, w1의 정상 요청
     `board-normal-login-jiwoo`, `board-normal-login-minseo`가 그 비밀번호로 로그인함(`wargames/w1/wargame.json`의 `benign_requests`).
   - `check`는 라운드 시작 때, 라운드 동안에는(목표에 `check`가 있는 라운드만) 공격 요청이나 케이스를 보낸 뒤, 공격 요청이 edge를 지난 뒤(`request-done`
     알림을 1초 모아서), 도구 실행이 끝난 뒤(`run-exited` 알림), 그리고 끝난 뒤 마지막 읽기에서 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가

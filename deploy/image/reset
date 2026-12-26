@@ -40,13 +40,14 @@ def started_from_first(until: float) -> None:
             raise SystemExit(f"the site did not start again: {done.stderr[-300:]}")
 
 
-def values_read(until: float) -> dict[str, str]:
+def answered(name: str, until: float) -> str:
     while True:
-        asked = ran((RANGE / "values").read_text(), until)
-        if asked.returncode == 0 and (values := values_in(asked.stdout)):
-            return values
+        asked = ran((RANGE / name).read_text(), until)
+        if asked.returncode == 0 and (name != "values" or values_in(asked.stdout)):
+            return asked.stdout
         if time.monotonic() + PAUSE > until:
-            raise SystemExit(f"values exited {asked.returncode} and printed nothing to take: {asked.stderr[-300:]}")
+            empty = " and printed nothing to take" if name == "values" else ""
+            raise SystemExit(f"{name} exited {asked.returncode}{empty}: {asked.stderr[-300:]}")
         time.sleep(PAUSE)
 
 
@@ -56,7 +57,9 @@ def main() -> None:
         if (SITE / "compose.yaml").is_file():
             started_from_first(until)
             USED.touch()
-        print(json.dumps({"values": values_read(until)}))
+        if (RANGE / "rotate").is_file():
+            answered("rotate", until)
+        print(json.dumps({"values": values_in(answered("values", until))}))
     except subprocess.TimeoutExpired as late:
         raise SystemExit(f"the site was not back after {SECONDS} s: {late.cmd[-1][:120]}") from late
 

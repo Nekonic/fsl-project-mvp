@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -13,6 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from tests.shimmed import Host
 
@@ -27,7 +29,7 @@ class Cloud:
         self.module, self.trouble = module, trouble
         self.images, self.servers, self.asked, self.sent, self.steps, self.places = {}, {}, [], {}, [], []
         self.keypair, self.rules, self.bases, self.uploaded = "", None, {"ubuntu-24.04", "ubuntu-22.04"}, []
-        self.now, self.boots, self.failures = 0.0, 1, {"two creates fail": 2, "every create fails": 9}.get(trouble, 0)
+        self.now, self.boots, self.resets, self.failures = 0.0, 1, 0, {"two creates fail": 2, "every create fails": 9}.get(trouble, 0)
 
     def sleep(self, seconds):
         self.now += seconds
@@ -129,8 +131,12 @@ class Cloud:
             return int(self.trouble == "install fails" and step[1] == "install.sh"), ""
         if "/opt/range/reset" in command and "check()" not in command:
             assert self.boots == 2, "the values are read from the site as a range boots it"
+            self.resets += 1
+            kept = 0 if self.trouble == "values stay" else self.resets
             return {"reset fails": (1, ""), "reset prints nothing": (0, '{"values": {}}'),
-                    "reset prints no JSON": (0, "admin hash")}.get(self.trouble, (0, '{"values": {"admin": "hash"}}'))
+                    "the second reset fails": (self.resets - 1, '{"values": {"admin": "hash"}}'),
+                    "reset prints no JSON": (0, "admin hash")}.get(
+                        self.trouble, (0, json.dumps({"values": {"admin": f"hash-{kept}"}})))
         if "systemctl reboot" in command:
             self.boots += 1
         if command.startswith("curl"):
@@ -305,10 +311,23 @@ def test_a_compose_file_and_one_command_are_a_whole_folder(bake, tmp_path, capsy
     assert cloud.places == ["/tmp/shop", "/opt/site", "/tmp/shop"], "docker compose there fills the site's own volumes"
 
 
+@pytest.mark.parametrize("trouble, told", [("", False), ("values stay", True)])
+def test_a_bake_resets_twice_and_says_when_no_value_changed(bake, tmp_path, capsys, trouble, told):
+    folder = Path(shutil.copytree(ROOT / "wargames/example-shop", tmp_path / "shop"))
+    cloud, run = bake(trouble)
+
+    assert run(folder) == 0
+
+    declared = yaml.safe_load((folder / "image.yaml").read_text())
+    assert cloud.steps[-1] == (".image/finish.sh", [declared["values"], declared["rotate"]]) and cloud.resets == 2
+    assert ("every value is the same after a second reset" in capsys.readouterr().out) == told
+
+
 @pytest.mark.parametrize("trouble, said, builder", [
     ("install fails", "install.sh failed", True),
     ("reset fails", "reset exited 1 with no values", True),
     ("reset prints nothing", "reset exited 0 with no values", True),
+    ("the second reset fails", "reset exited 1 with no values", True),
     ("reset prints no JSON", "reset exited 0 with no values", True),
     ("check fails", "checks failed .two.", True),
     ("answer cut short", "they stopped half way", True),
@@ -341,6 +360,7 @@ def windows(shop):
     (lambda shop: (shop / "install.sh").unlink(), "has no install.sh or compose.yaml"),
     (lambda shop: (shop / "range/reset").unlink(), "needs values, the command that prints"),
     (lambda shop: (shop / "image.yaml").write_text("values: cat /srv/members\n"), "both range/reset and values"),
+    (lambda shop: (shop / "image.yaml").write_text("rotate: new-hashes\n"), "has rotate and no values"),
     (lambda shop: (shop / "image.yaml").write_text("base: u\nprot: 80\n"), "nothing else"),
     (lambda shop: (shop / "image.yaml").write_text("base: u\nbase_url: https://x/u.img\n"), "needs both or neither"),
     (lambda shop: (shop / "a-link").symlink_to("../elsewhere"), "a-link cannot be read"),
@@ -417,10 +437,12 @@ def test_a_judge_file_another_account_may_run_or_one_that_was_not_installed_fail
 
 @pytest.fixture
 def printed(tmp_path):
-    def reset(command, **shims):
+    def reset(command, rotate="", **shims):
         said = {name: f'echo "{name} $*" >> "$ROOT/log"' for name in ("docker", "systemctl")}
         host = Host(tmp_path, **{**said, **shims})
         host.write("range/values", command)
+        if rotate:
+            host.write("range/rotate", rotate)
         text = (ROOT / "deploy/image/reset").read_text()
         for old, new in (("/opt/range", tmp_path / "range"), ("/opt/site", tmp_path / "site"),
                          ("/var/lib/docker/volumes", tmp_path / "volumes"),
@@ -445,6 +467,42 @@ def test_the_values_command_s_lines_become_what_the_platform_reads(printed, comm
 @pytest.mark.parametrize("command", ["true", "echo admin hash; exit 1", "sleep 9"])
 def test_a_values_command_that_fails_or_prints_nothing_until_the_end_leaves_no_values(printed, command):
     assert printed(command) == (1, "", [])
+
+
+def test_rotate_makes_the_values_new_before_each_reading_of_them(printed):
+    new = 'echo "admin $(cat /proc/sys/kernel/random/uuid)" > "$ROOT/users"'
+    rounds = [printed('cat "$ROOT/users"', rotate=new) for _ in range(2)]
+
+    assert [code for code, _, _ in rounds] == [0, 0] and rounds[0][1]["admin"] != rounds[1][1]["admin"]
+
+
+def test_a_rotate_that_never_works_leaves_no_values(printed):
+    assert printed("echo admin hash", rotate="exit 1") == (1, "", [])
+
+
+def test_a_container_site_rotates_after_it_went_back_and_its_database_answers(printed, tmp_path):
+    for path in (tmp_path / "site/compose.yaml", tmp_path / "volumes/db/users"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("first")
+    comes_up = 'case "$*" in *" up "*) rm -f "$ROOT/asked";; esac'
+    late = '[ -e "$ROOT/asked" ] || { touch "$ROOT/asked"; exit 1; }; printf -- -new >> "$ROOT/volumes/db/users"'
+
+    for _ in range(2):
+        assert printed('cat "$ROOT/volumes/db/users"', rotate=late, docker=comes_up)[:2] == (0, {"1": "first-new"})
+
+
+def test_the_builder_keeps_both_commands_as_the_folder_wrote_them_for_root_alone(tmp_path):
+    host = Host(tmp_path, systemctl="exit 0", install="exit 0")
+    script = (ROOT / "deploy/image/finish.sh").read_text().replace("/opt/range", f"{tmp_path}/range")
+    host.write("work/.image/finish.sh", script.replace("/etc/", f"{tmp_path}/etc/"))
+    values, rotate = """db -e "SELECT 'a%s', \\\\ FROM users" """, """db -e "UPDATE users SET p = SHA2(UUID(), 256)" """
+
+    for given, kept in (((values, rotate), {"values": values, "rotate": rotate}), ((values,), {"values": values})):
+        shutil.rmtree(tmp_path / "range", ignore_errors=True)
+        subprocess.run(["sh", tmp_path / "work/.image/finish.sh", *given], check=True, env=host.env)
+        written = {path.name: path for path in (tmp_path / "range").iterdir()}
+        assert {name: path.read_text() for name, path in written.items()} == {k: f"{v}\n" for k, v in kept.items()}
+        assert {path.stat().st_mode & 0o777 for path in written.values()} == {0o600}
 
 
 def test_a_container_site_goes_back_each_round_to_what_it_was_in_the_bake(printed, tmp_path):

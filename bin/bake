@@ -70,6 +70,7 @@ class Folder:
     port: int = 80
     flavor: str = ""
     values: str = ""
+    rotate: str = ""
     base_url: str = ""
     base_sha256: str = ""
 
@@ -79,7 +80,7 @@ def folder_at(path: Path) -> Folder:
     declared = {}
     if (path / DECLARATION).is_file():
         declared = yaml.safe_load((path / DECLARATION).read_text(encoding="utf-8")) or {}
-    known = {"base", "base_url", "base_sha256", "user", "port", "flavor", "values"}
+    known = {"base", "base_url", "base_sha256", "user", "port", "flavor", "values", "rotate"}
     if not isinstance(declared, dict) or set(declared) - known:
         raise Refused(f"bake: {path / DECLARATION} may name {', '.join(sorted(known))}, nothing else")
     name = path.parent.name if path.name == "image" else path.name
@@ -96,6 +97,9 @@ def refuse_unjudged(folder: Folder) -> None:
     written = [judge for judge in ("reset", "check") if (folder.path / "range" / judge).is_file()]
     if folder.role or not any((folder.path / name).is_file() for name in INSTALLERS):
         return
+    if folder.rotate and not folder.values:
+        raise Refused(f"bake: {folder.path / DECLARATION} has rotate and no values; rotate runs before values, and a "
+                      f"folder with its own range/reset makes its new values there")
     if folder.values and "reset" in written:
         raise Refused(f"bake: {folder.path} has both range/reset and values in {DECLARATION}; keep one")
     if not folder.values and not written:
@@ -305,7 +309,7 @@ class Bake:
         for step in own if self.folder.role else [f"{SHARED}/prepare.sh", *own, f"{SHARED}/finish.sh"]:
             started = time.monotonic()
             say(f"{step} of {name} starts")
-            given = [self.folder.values] if step.endswith("finish.sh") else []
+            given = [self.folder.values, *filter(None, [self.folder.rotate])] if step.endswith("finish.sh") else []
             place = SITE if step == "install.sh" and self.composed else f"/tmp/{name}"
             done = self.ssh(f"chmod +x /tmp/{name}/{step} && cd {place} && "
                             + shlex.join(["sudo", "env", "DEBIAN_FRONTEND=noninteractive", f"/tmp/{name}/{step}", *given]),
@@ -330,7 +334,7 @@ class Bake:
                                 f"{scheme}://127.0.0.1:{port}/", check=False).stdout or 0)
         say(f"the site answers {code} on port {port} after a reboot")
 
-    def reset(self) -> None:
+    def reset(self) -> dict | None:
         started = time.monotonic()
         asked = self.root(ASKED_ONCE.read_text(encoding="utf-8"))
         try:
@@ -338,12 +342,19 @@ class Bake:
         except (ValueError, KeyError, TypeError):
             values = {}
         if values is None:
-            return
+            return None
         if asked.returncode != 0 or not values:
             said = asked.stderr.decode(errors="replace").strip()
             raise Refused(f"bake: reset exited {asked.returncode} with no values: {said[-400:]}; "
                           f"{self.builder} at {self.address} is kept for a look")
         say(f"reset prints {len(values)} values in {time.monotonic() - started:.0f} s")
+        return values
+
+    def reset_twice(self) -> None:
+        first = self.reset()
+        if first and self.reset() == first:
+            say(f"every value is the same after a second reset, so what an attacker took in one round counts in the next; "
+                f"rotate in {DECLARATION} is the command that makes new ones")
 
     def passed(self, script: str, *argv: str) -> None:
         answered = self.root(script, *argv)
@@ -396,7 +407,7 @@ def on_linux(bake: Bake) -> None:
         bake.passed(role_checks(folder.role))
         return
     bake.answered_after_a_reboot()
-    bake.reset()
+    bake.reset_twice()
     judges = ["reset"] if folder.values else sorted(path.name for path in (folder.path / "range").glob("*"))
     bake.passed(SEAL.read_text(encoding="utf-8"), folder.name, folder.user, *judges)
 

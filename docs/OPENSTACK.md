@@ -577,6 +577,7 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 | `user` | the base image's login user | `ubuntu` |
 | `port` | the port a target's site answers on | 80 |
 | `values` | the command a target's `reset` runs to print what the attacker is after | the folder brings its own `range/reset` or `range/check` |
+| `rotate` | the command `reset` runs before `values` at every round start, to make new values | the values stay the same from round to round |
 | `flavor` | the builder's flavor | the role's, or `target`'s, in `compute.flavors` |
 
 A Nova snapshot takes the builder's root disk as the image's `min_disk`, and
@@ -603,7 +604,8 @@ project needs one free instance (§3.2). The `clouds.yaml` entry comes from `clo
    and no cloud-init instance.
 4. For a target it reboots the builder and waits up to 600 s until the site
    answers on its port with a code from 200 to 499, and runs the site's
-   `reset` once, which must print a value. Then
+   `reset` twice, which must print a value each time; when no value changed
+   between the two it says so and goes on. Then
    `deploy/image/seal.sh` removes the ssh host keys, the machine id, the
    builder's keys, shell histories, logs and the copied files, resets
    cloud-init, and checks that they are gone and that `/opt/range/reset` and
@@ -1475,7 +1477,8 @@ Secrets stay per round. w1's judge file `/opt/range/reset`, run at each
 round's start, puts the customers' seed passwords back, gives every other
 account a random one and prints every hash (`docs/WARGAME-GUIDE.md`
 1.3). w2's restores the site's data from the copy in its image, keeps the
-customers' passwords and prints a new hash for every member.
+customers' passwords and prints a new hash for every member. A site made
+with `image.yaml` alone gets new ones from its `rotate`.
 
 The players' web terminals (`/vm-terminal/<side>/<round>/`, which nginx hands
 to `platform/vm-terminal.sh cr-kali attack <round>`, `cr-waf defence
