@@ -311,7 +311,8 @@ def printed(tmp_path):
         host.write("range/values", command)
         text = (ROOT / "deploy/image/reset").read_text()
         for old, new in (("/opt/range", tmp_path / "range"), ("/opt/site", tmp_path / "site"),
-                         ("/var/lib/docker/volumes", tmp_path / "volumes"), ("SECONDS = 110", "SECONDS = 2")):
+                         ("/var/lib/docker/volumes", tmp_path / "volumes"),
+                         ("/run/site-used", tmp_path / "used"), ("SECONDS = 110", "SECONDS = 2")):
             assert old in text
             text = text.replace(old, str(new))
         ran = subprocess.run([sys.executable, "-c", text], capture_output=True, text=True, timeout=30, env=host.env,
@@ -343,6 +344,9 @@ def test_a_container_site_goes_back_each_round_to_what_it_was_in_the_bake(printe
     slow = '[ -e "$ROOT/up" ] && echo admin hash || { touch "$ROOT/up"; exit 1; }'
 
     assert printed(slow) == (0, {"admin": "hash"}, ["docker compose stop", *start])
+
+    (tmp_path / "used").unlink()
+    assert printed("echo admin hash")[2][3:] == [], "a range that has just booted is as the bake left it"
 
     for path in held:
         path.write_text("changed")

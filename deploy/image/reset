@@ -9,6 +9,7 @@ RANGE = Path("/opt/range")
 SITE = Path("/opt/site")
 VOLUMES = Path("/var/lib/docker/volumes")
 FIRST = RANGE / "first"
+USED = Path("/run/site-used")
 COPY = "rsync -a --delete --exclude=/metadata.db --exclude=/backingFsBlockDev"
 KEEP_FIRST = (f"docker compose stop && mkdir -p {FIRST} && {COPY} {VOLUMES}/ {FIRST}/volumes/ && "
               f"{COPY} {SITE}/ {FIRST}/site/")
@@ -31,6 +32,8 @@ def values_in(printed: str) -> dict[str, str]:
 
 
 def started_from_first(until: float) -> None:
+    if FIRST.is_dir() and not USED.exists():
+        return
     for command in (BACK_TO_FIRST if FIRST.is_dir() else KEEP_FIRST, START):
         done = ran(command, until)
         if done.returncode != 0:
@@ -52,6 +55,7 @@ def main() -> None:
     try:
         if (SITE / "compose.yaml").is_file():
             started_from_first(until)
+            USED.touch()
         print(json.dumps({"values": values_read(until)}))
     except subprocess.TimeoutExpired as late:
         raise SystemExit(f"the site was not back after {SECONDS} s: {late.cmd[-1][:120]}") from late
