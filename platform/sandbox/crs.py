@@ -279,6 +279,7 @@ def stock(gateway, config: WafConfig = WafConfig()) -> dict[str, str]:
 
 
 ACCESS_RULES = frozenset({"allow", "deny"})
+PART_OF_THE_SITE = frozenset({"location", "limit_except"})
 IP_MATCH = re.compile(r'^SecRule\s+REMOTE_ADDR\s+"(!?)@ipMatch\s+([^"]+)"\s+"([^"]*)"', re.IGNORECASE)
 DISRUPTIVE = re.compile(r"(?:^|,)\s*(deny|drop|block)\s*(?:,|$)", re.IGNORECASE)
 CHAINED = re.compile(r"(?:^|,)\s*chain\s*(?:,|$)", re.IGNORECASE)
@@ -298,7 +299,7 @@ def access_blocks(text: str) -> list[AccessBlock]:
         while len(stack) > max(depth, 0) + 1:
             closed.append(stack.pop())
         if end == "{":
-            stack.append((words[0] == "location", []))
+            stack.append((words[0] in PART_OF_THE_SITE, []))
         elif end == ";" and len(words) == 2 and words[0] in ACCESS_RULES:
             stack[-1][1].append((words[0], words[1]))
     return [AccessBlock(location=location, rules=tuple(rules)) for location, rules in (*closed, *reversed(stack)) if rules]

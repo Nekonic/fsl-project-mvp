@@ -243,6 +243,7 @@ ENGINE_BY_RULE = 'SecAction "id:1000,phase:1,pass,ctl:ruleEngine=On"\n'
     ({SERVER: "allow 73.0.0.11;\ndeny all;\n"}, ["73.0.0.12"], ["73.0.0.12"]),
     ({**DETECT, HTTP: "deny 73.0.0.0/24;\n"}, ["73.0.0.11", "73.0.0.12"], ["73.0.0.11", "73.0.0.12"]),
     ({SERVER: "location /wp-admin/ {\n    deny all;\n}\n"}, [], []),
+    ({SERVER: "location / {\n    limit_except GET POST {\n        deny all;\n    }\n}\n"}, [], []),
     ({SERVER: "location / {\n    deny 73.0.0.11;\n}\n"}, ["73.0.0.11"], ["73.0.0.11"]),
     ({HTTP: "# deny 73.0.0.0/24;\ndeny 5.188.10.10;\ndeny unix:;\ndeny 73.0.0.300;\n"}, [], []),
     ({SERVER: 'deny "73.0.0.11";\n\'deny\' \'73.0.0.12\';\n'}, ["73.0.0.11", "73.0.0.12"], ["73.0.0.11", "73.0.0.12"]),
