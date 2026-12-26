@@ -71,10 +71,10 @@ uv run bin/cloud up                    # the platform, then the ranges (§5.2)
 ```
 
 No other machine takes part (DECISIONS 2026-12-27). Nothing of the platform is compiled on the VM: it pulls the images
-`.github/workflows/images.yml` publishes for each commit of `dev`.
+`.github/workflows/images.yml` publishes for the newest commit of each push to `dev` (§5.2 step 2).
 
-The repo is a uv project: `pyproject.toml` at the root declares the platform's dependencies, the groups `dev` (pytest,
-pytest-django) and `cloud` (openstacksdk, python-openstackclient, python-heatclient), and `uv.lock` pins them all. "When
+The repo is a uv project: `pyproject.toml` at the root declares the platform's dependencies, the groups `infra` (Locust, for the
+infra image), `dev` (pytest, pytest-django and `infra`) and `cloud` (openstacksdk, python-openstackclient, python-heatclient), and `uv.lock` pins them all. "When
 `uv run` is used, the project is locked and synced before invoking the requested command" [U3], so `uv run bin/cloud` makes
 or updates `/opt/cr/.venv` first and no separate `uv sync` is needed; `[tool.uv] default-groups` is `dev` and `cloud`.
 `bin/verify` and the platform image install from the same lock with `uv sync --frozen` ("use the lockfile without checking
@@ -95,8 +95,9 @@ scratch CRS instance and `analyst` (§3.7,
 `docs/ARCHITECTURE.md`).
 
 The platform VM runs only the control plane as containers: platform, the
-store (postgres), Elasticsearch, Kibana, the collector and bots. `docker compose` pulls their
-prebuilt images from GHCR. Every acceptance test runs and passes on OpenStack
+store (postgres), Elasticsearch, Kibana, the collector and bots. `docker compose` pulls
+prebuilt images: `cr-platform` and `cr-bots` from GHCR, PostgreSQL from Docker Hub, and Elasticsearch, Kibana and
+Filebeat from docker.elastic.co (§2.6). Every acceptance test runs and passes on OpenStack
 (`docs/DECISIONS.md` 2026-10-11, which replaced the 2026-10-08 spec's
 "OpenStack work, not MVP").
 
@@ -631,9 +632,9 @@ cloud-init runs anew. `DELETE /leftovers/` deletes every server that carries
 snapshots were lost so on 2026-11-23 and 2026-11-24 while Glance's store had
 7.9 GB free for a 14 GB image; check the store's free space before a kali bake.
 
-**(this cloud)** The last bakes: kali `install.sh` 2075 s and a snapshot of
-475 s; the WAF 1489 s and 158 s; infra 312 s and 98 s (2026-12-25);
-w2 312 s and 78 s, 2.2 GB, 8 min 34 s from the command to the id (2026-12-24).
+**(this cloud)** Bakes of 2026-12-24 and 2026-12-25, before Locust went into the infra image: kali `install.sh` 2075 s and a snapshot of
+475 s; the WAF 1489 s and 158 s; infra 312 s and 98 s;
+w2 312 s and 78 s, 2.2 GB, 8 min 34 s from the command to the id.
 
 ### 3.7 The `analyst` account
 
@@ -1029,25 +1030,6 @@ curl -s -b jar $P/            # slots[].refill.state: running, then idle (or fai
 curl -s -b jar $P/pool/       # each slot stack's servers, blocked and failures
 ```
 
-### 5.4 A platform VM the Heat stack made
-
-Until 2026-12-27 `bin/cloud` ran on another machine and made the platform VM as a Heat stack, `cr-platform`. **(this cloud)**
-runs on such a VM. `up` works on it in place: `/opt/cr`, the compose project `cr`, its volumes and the secret files are the
-same ones. Once, on that VM:
-
-```bash
-cd /opt/cr && git fetch origin && git checkout --detach origin/dev
-mkdir -p ~/.config/openstack                              # and the clouds.yaml entry into it, mode 0600
-cp deploy/openstack/cloud.example.yaml deploy/openstack/cloud.yaml   # then the values the old cloud.yaml held
-uv run bin/cloud up
-```
-
-- The container of a version before 2026-12-27 mounts the checkout's code (`./platform:/app`), so `up` follows this one
-  `git checkout` at once.
-- The Turnstile lines `up` used to write from another machine stay in `/opt/cr/openstack.env` (§5.7).
-- The stack still owns the VM, its network and the group `cr-platform`. Do not delete the stack: that deletes the VM. The
-  reserved floating IP is not the stack's.
-
 ### 5.5 What `DELETE leftovers/` removes
 
 `bin/cloud up` sends it before `POST pool/`. It removes:
@@ -1175,7 +1157,7 @@ platform's own nginx can end TLS; it stays off until a certificate is in
    container does not publish 80 and 443 by default (the main web server
    path needs neither); add `"${CR_PUBLISH:-127.0.0.1}:80:80"` and
    `"${CR_PUBLISH:-127.0.0.1}:443:443"` to the platform service's ports in
-   `compose.yaml` and the pair to `test_compose.py`'s allowed set.
+   `compose.yaml`.
 3. Take the first certificate on the platform VM (HTTP-01 through the
    container's port 80):
 
@@ -1860,8 +1842,9 @@ recommended; without it the cloud runs its VMs under plain QEMU, only slower
 - Ubuntu 24.04 Server with **8 vCPU, 40 GB RAM and a 250 GB disk** (allocated as
   needed). The 2026-10-20 trial used these sizes for the VM range of that time.
   The Heat range needs the platform VM and four VMs per range stack, so a
-  one-VM trial keeps one stack ready (w1 1 at `/staff`, §6.4); what one
-  stack takes on `dba.small` is **[unverified]**. The sizes come from these
+  one-VM trial holds one range: after README step 4 set `compute.max_ranges` to 1
+  in `cloud.yaml`. None stands ready then, and the range is built when a learner
+  presses; what one stack takes on `dba.small` is **[unverified]**. The sizes come from these
   figures:
   - The platform VM needs 8 GB of RAM and 60 GB of disk with the example
     flavor (§3.3), and each range stack four times its role flavors. Nova counts RAM

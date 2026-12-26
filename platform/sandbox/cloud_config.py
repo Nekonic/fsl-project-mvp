@@ -78,7 +78,7 @@ def signed_in(name: str, path: Path = CLOUDS) -> Identity:
     path = Path(path).expanduser()
     entry = entries(path).get(name)
     if not isinstance(entry, dict):
-        raise Invalid(f"{path} has no entry {name}, so nothing was changed; write it there (README, step 4)")
+        raise Invalid(f"{path} has no entry {name}, so nothing was changed; write it there (README 설치, steps 1 and 2)")
     found = {field_name: _setting(entry, where) for field_name, where in ENTRY.items()}
     missing = [".".join(ENTRY[field_name]) for field_name, value in found.items() if not value]
     if missing:

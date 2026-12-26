@@ -1203,8 +1203,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `429 pace_limited`, Agent 난이도가 주지 않는 동작이나 케이스면 `403 not_at_this_step`으로 거부함.
 - 공격 Agent의 첫 행동은 라운드가 시작되고 `min_gap_s`가 지난 뒤에 나감. 방어 Agent의 첫 명령은 바로 나감. 공격 Agent의
   `min_gap_s`는 1~3단계 75, 30, 10초이고, 5분에 4, 10, 30회인 행동이 고르게 나감.
-- 실행기는 플랫폼을 compose 이름 `http://platform:8000`으로 부름. 그래서 플랫폼 stack이
-  `DJANGO_ALLOWED_HOSTS`에 `platform`을 넣음.
+- 실행기는 플랫폼을 compose 이름 `http://platform:8000`으로 부름. 그래서 `bin/cloud up`이
+  `openstack.env`의 `DJANGO_ALLOWED_HOSTS`에 `platform`을 넣음(`sandbox/cloud_config.py`).
 - nginx는 세션 쿠키 없이 Bearer 헤더로 온 요청을 그 헤더로 묶음(`api_client`). Agent 플레이어마다 사람 세션처럼
   따로 셈.
 
@@ -1238,8 +1238,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 할당마다 range 하나(Heat stack `cr-slot-N`: VM kali, waf, infra, target과 LAN 4개)를 씁니다. 준비해 둔
 range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, 주소, 로그 경로는 아래 "구성"에, 이미지 만들기는
 `docs/OPENSTACK.md` §3.6에 있습니다. 아래는 역할 이미지의 파일 가운데 플랫폼
-동작과 맞물리는 것입니다. 역할 디렉터리의 파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`만
-`deploy/suricata/`를 가리키는 링크입니다.
+동작과 맞물리는 것입니다. `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`는
+`deploy/suricata/`를 가리키는 링크이고, infra와 kali의 `cloud-init.cfg`, infra의 `cloud-*.service`, `deploy/image/boot/`의 같은 파일은
+`deploy/roles/waf/`를 가리키는 링크입니다. waf의 이 파일을 고치면 다른 이미지도 바뀝니다.
 
 - `deploy/roles/infra/edge.nft`: `pool`, `spent` 집합과, 라우터 주소의 80, 443에 대해 established 허용보다 앞선 `spent`
   drop 규칙과 `pool` 밖 drop 규칙. forward 체인은 wan에서 온 것을 모두 버림(사이트 요청은 edge의 nginx에서 끝남). `slot-boot`가
@@ -1391,9 +1392,9 @@ slot이라고 부릅니다. slot은 워게임에 묶이지 않습니다. stack�
 flowchart TB
   user(["브라우저, Agent의 ssh"]) -->|"8000, 2222"| fip["floating IP<br/>provider 네트워크"]
   subgraph os["OpenStack 프로젝트 fsl-range"]
-    fip --- pnet["cr-platform 네트워크 10.20.0.0/24"]
+    fip --- pnet["플랫폼 VM의 네트워크 10.20.0.0/24<br/>README의 dba"]
     pnet --- pvm
-    subgraph pvm["VM cr-platform"]
+    subgraph pvm["플랫폼 VM(README의 dba)"]
       platform["platform: API, 채점, ssh 점프, slot stack 만들기와 지우기 타이머"]
       elk["Elasticsearch, Kibana"]
       collector["collector"]
@@ -1525,8 +1526,9 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
 - 백업은 `bin/backup`(`pg_dump -Fc`, `backups/store-<UTC+9 시각>.pgdump`), 복원은 `bin/backup --restore`임.
   플랫폼 VM의 `cr-backup.timer`가 매일 04:00(UTC+9) VM 안에서 `bin/backup --into /var/backups/cr --keep 14`를 돌림.
   `bin/cloud up`은 DB에 라운드 기록이 없고 `backups/`에 백업이 있으면, 플랫폼을 띄우기 전에 가장 새 백업을 복원함.
-  DB를 마지막에 넣으므로 중간에 끊긴 복원은 다음 `up`이 처음부터 다시 함(`docs/OPENSTACK.md` §5.3). 백업은 `auth_user` 밖의 행이나 첫
-  마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남김.
+  DB를 마지막에 넣으므로 중간에 끊긴 복원은 다음 `up`이 처음부터 다시 함(`docs/OPENSTACK.md` §5.3). 백업은 첫 마이그레이션이
+  만드는 계정 말고 다른 계정이 있거나, 할당, 라운드, 문제처럼 `bin/backup`이 세는 표에 행이 있을 때만 남김(`worth_keeping`). 워게임만 있는 DB는
+  백업을 남기지 않음.
 - 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름). 테스트 DB는 마이그레이션 없이 모델에서
   만듦(`platform/pytest.ini`의 `--no-migrations`). 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`,
   `users/test_first_account.py`가 시험함.

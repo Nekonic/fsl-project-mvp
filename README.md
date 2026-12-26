@@ -4,8 +4,8 @@ DBA(Defend & Breach Arena)는 동아리 서버를 맡기 전에 웹 공격을 �
 띄우고, 한쪽은 공격하고 다른 쪽은 방어합니다. 상대는 다른 부원이거나 AI Agent입니다. 공격과 방어 한 판을 라운드라고 부릅니다.
 
 방어하는 사람은 Kibana에서 로그를 보고, 터미널에서 WAF(nginx, ModSecurity, OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을
-막습니다. 사이트에는 일반 사용자, 검색엔진 크롤러, 스캐너처럼 보내는 정상 트래픽도 계속 들어옵니다. 정상 트래픽을 막으면 실수가 1회 올라가고 WAF
-설정이 고치기 전으로 돌아갑니다. 실수가 3회가 되면 방어 실패로 라운드가 끝납니다.
+막습니다. 사이트에는 일반 사용자가 보내는 정상 트래픽도 계속 들어옵니다. 정상 트래픽을 막으면 실수가 1회 올라가고 WAF 설정이 고치기 전으로
+돌아갑니다. 실수가 3회가 되면 방어 실패로 라운드가 끝납니다.
 
 공격하는 사람은 Kali 터미널에서 사이트를 공격합니다. 공격 목표는 문제마다 정해져 있습니다. 예를 들면 회원 계정이나 게시판
 관리자 권한입니다. 라운드가 끝나면 결과 화면에 목표별 공격 성공 여부가 O와 X로, 성공 시각과 함께 나옵니다.
@@ -68,11 +68,11 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 
 1. 프로젝트와 계정, VM 크기를 정하는 flavor, Ubuntu 이미지를 만들고, 계정의 접속 정보를 `~/dba-clouds.yaml`에 저장합니다. 명령의 값은
    range를 동시에 2개 띄우는 기준입니다. 4개를 띄우려면 quota를 `--instances 20 --cores 23 --ram 47104`로, `dba.platform`을
-   `--vcpus 4`로 바꿉니다. `openstack flavor list`와 `openstack image list`에 같은 이름이 있으면 그 flavor나 이미지를 만드는 명령은
-   건너뜁니다. 이미 있는 `m1.medium`의 디스크가 30 GB보다 크면 `dba.small`의 `--disk`를 그 크기로 바꿉니다.
+   `--vcpus 4`로 바꿉니다. 먼저 `source /etc/kolla/admin-openrc.sh`를 실행하고 `openstack flavor list`와
+   `openstack image list`로 이미 있는 이름을 확인합니다. 같은 이름이 있으면 다음 명령에서 그 flavor나 이미지를 만드는 줄은 건너뜁니다. 이미 있는
+   `m1.medium`의 디스크가 30 GB보다 크면 `dba.small`의 `--disk`를 그 크기로 바꿉니다.
 
    ```bash
-   source /etc/kolla/admin-openrc.sh
    PASSWORD=$(openssl rand -hex 16)
    openstack project create fsl-range
    openstack user create --project fsl-range --password "$PASSWORD" fsl-range
@@ -132,8 +132,9 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    ssh -i ~/.ssh/dba ubuntu@$ADDRESS
    ```
 
-3. 5번과 6번은 오래 걸리므로 ssh 접속이 끊겨도 계속 실행되도록 `tmux`를 실행합니다. 접속이 끊기면 2번의 마지막 명령으로 다시 접속해
-   `tmux attach`를 실행합니다. `tmux` 안에서 Python 패키지 관리자 uv를 설치하고 저장소를 클론합니다.
+3. 5번과 6번은 오래 걸리므로 `tmux`를 실행합니다. 접속이 끊기면 컨트롤러 노드에서 `ssh -i ~/.ssh/dba ubuntu@<주소>`로 다시 접속해
+   `tmux attach`를 실행합니다. `<주소>`는 플랫폼 VM의 floating IP이고, 컨트롤러 노드에서 `OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml openstack --os-cloud fsl-range floating ip list`로 확인합니다.
+   `tmux` 안에서 Python 패키지 관리자 uv를 설치하고 저장소를 클론합니다.
 
    ```bash
    curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -190,7 +191,7 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    | WAF | `/etc/nginx/modsecurity/crs/crs-setup.conf` | `sudo nginx -t` | `sudo nginx -s reload` |
    | IDS | `/var/lib/suricata/rules/local.rules` | `sudo suricata -T` | `sudo suricatasc -c reload-rules` |
 
-6. 공격하는 사람은 왼쪽 메뉴의 **Kali**에서 공격합니다. 빼낸 계정의 sqlmap 표나 CSV, 플래그를 **데이터 제출**에 붙여 넣고 **제출**을 누릅니다.
+6. 공격하는 사람은 왼쪽 메뉴의 **Kali**에서 공격합니다. sqlmap이 출력한 회원 표를 **데이터 제출**에 붙여 넣고 **제출**을 누릅니다.
 7. 라운드가 끝나면 결과 화면이 열립니다. 지난 결과는 **내 기록** 메뉴에서 다시 봅니다.
 
 ## 트러블슈팅
@@ -212,8 +213,7 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 
 ## 운영
 
-컨트롤러 노드에서 `ssh -i ~/.ssh/dba ubuntu@<주소>`로 플랫폼 VM에 접속하고 `/opt/cr`에서 실행합니다. `<주소>`는 플랫폼 VM의 floating
-IP입니다. 컨트롤러 노드에서 `OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml openstack --os-cloud fsl-range floating ip list`로 확인합니다.
+컨트롤러 노드에서 `ssh -i ~/.ssh/dba ubuntu@<주소>`로 플랫폼 VM에 접속하고 `/opt/cr`에서 실행합니다.
 
 | 설명 | 명령 | 서비스 중단 시간 |
 |---|---|---|
@@ -222,8 +222,8 @@ IP입니다. 컨트롤러 노드에서 `OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml 
 | 새 워게임의 이미지 만들기 | `uv run bin/bake <폴더>` | 없음 |
 | 데이터를 `backups/`에 백업하고 range를 모두 지운 뒤 DBA 멈추기 | `uv run bin/cloud down` | `up`을 다시 할 때까지 |
 
-사용 중인 range가 있으면 `up`과 `down`은 그 range를 출력하고 멈춥니다. 관리자 메뉴의 range 화면에서 range가 모두 반납됐는지 확인하고
-같은 명령을 다시 실행합니다. `up`은 `bin/bake`가 이미지를 만드는 데 쓰는 VM도 지우므로, `bin/bake`가 끝난 뒤에 실행합니다.
+사용 중인 range가 있으면 `up`과 `down`은 그 range를 출력하고 멈춥니다. 부원이 range를 다 쓸 때까지 기다리거나 관리자
+메뉴의 range 화면에서 그 range의 **반납**을 누른 뒤, 같은 명령을 다시 실행합니다. `up`은 `bin/bake`가 이미지를 만드는 데 쓰는 VM도 지우므로, `bin/bake`가 끝난 뒤에 실행합니다.
 
 플랫폼 VM까지 지우려면 `down`이 끝난 뒤 컨트롤러 노드에서 다음 명령을 실행합니다. 첫 줄은 백업을 `~/backups`로 복사합니다.
 

@@ -18,7 +18,7 @@ range는 학습자 1명에게 주는 kali, waf, infra, target VM 4대이고, Ope
 | 항목 | 지금 값 |
 |---|---|
 | 코드 | `dev`를 돌림. 배포마다 바뀐 점과 시각은 `docs/STATE.md`에 있음 |
-| 플랫폼 VM | 서버 이름 `dba`, 내부 주소 http://192.168.2.247:8000, flavor `dba.medium`(4 vCPU, 8 GB, 40 GB). 12-27에 README 순서대로 빈 클라우드에 설치한 VM임(user-orders #294). 배포는 이 VM의 `/opt/cr`에서 `git pull`과 `uv run bin/cloud up`으로 함. 더 큰 `dba.range`를 쓰면 4번째 range가 뜨지 않음(DECISIONS 2026-12-25). 보안 업데이트는 매일 05:00(UTC+9)에 돌고 재부팅하지 않음 |
+| 플랫폼 VM | 서버 이름 `dba`, 내부 주소 http://192.168.2.247:8000, flavor `dba.medium`(4 vCPU, 8 GB, 40 GB). 12-27에 README 순서대로 빈 클라우드에 설치한 VM임(user-orders #294). 배포는 `deploy` 스킬에 적힌 순서대로 이 VM의 `/opt/cr`에서 함. 더 큰 `dba.range`를 쓰면 4번째 range가 뜨지 않음(DECISIONS 2026-12-25). 보안 업데이트는 매일 05:00(UTC+9)에 돌고 재부팅하지 않음 |
 | 백업 | 매일 04:00(UTC+9) 플랫폼 VM의 `/var/backups/cr`(root만 읽음)에 DB, probes, 인증서, 키를 저장하고 14개까지 남김. DB 파일을 다른 PostgreSQL 18.4에 복원해 표 36개가 모두 들어간 것을 확인함(12-25) |
 | 워게임 | w1 커뮤니티 게시판은 버전 11(`w1-board-v9`), w2 동아리 웹사이트는 버전 15(`w2-20261225-113211`)임. 12-26에 초기 IDS 룰의 첫 줄에 출발지 IP 안내를 넣고 점검 32개와 22개를 통과함. w1 점검은 sqlmap 사례 6개 때문에 약 18분 걸림. w2의 예전 이미지 `w2-corp-v6`(버전 9)도 남아 있음 |
 | 문제 | 워게임마다 공개 문제 1개. 학습자가 그 화면에서 1:1, Agent, Sandbox 중 하나를 고름(user-orders #288). |
