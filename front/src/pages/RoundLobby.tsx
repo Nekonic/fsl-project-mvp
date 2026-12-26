@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, discardRound, type Schemas } from "../api/client";
 import { watchAllocation } from "../api/watch";
@@ -258,7 +259,26 @@ function otherSide(side: Side): Side {
   return side === "attack" ? "defence" : "attack";
 }
 
-function WhatIsPlayed({ matchup, problem, title, wargame }: { matchup: Matchup; problem: number | null; title: Problem | undefined; wargame: string }) {
+interface Seats {
+  named: Record<Side, string>;
+  seat: Side;
+}
+
+function seatsAsked(matchup: Matchup, search: URLSearchParams, me: string): Seats {
+  const named = { attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" };
+  const seat = SEAT_AGAINST_AGENT[matchup] ?? SIDES.find((side) => me && named[side] === me) ?? (named.attack && !named.defence ? "defence" : "attack");
+  return { named, seat };
+}
+
+interface WhatIsPlayedProps {
+  matchup: Matchup;
+  problem: number | null;
+  title: Problem | undefined;
+  wargame: string;
+  children?: ComponentChildren;
+}
+
+function WhatIsPlayed({ matchup, problem, title, wargame, children }: WhatIsPlayedProps) {
   const read = useResource("/api/problems/{problem_id}/", problem ? { params: { problem_id: problem } } : null);
   const defended = matchup !== "atk_vs_bot";
   const rules = [
@@ -277,6 +297,7 @@ function WhatIsPlayed({ matchup, problem, title, wargame }: { matchup: Matchup; 
             {rules.map((rule) => <Text key={String(rule)}>{rule}</Text>)}
           </Stack>
         )}
+        {children}
       </Stack>
     </Card>
   );
@@ -320,10 +341,8 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onRefus
   const making = create.busy || made !== null;
   const makingFor = useSecondsWhile(making);
 
-  const against = SEAT_AGAINST_AGENT[matchup];
   const mode: Mode = matchup === "pvp" || matchup === "sandbox" ? matchup : "agent";
-  const named = { attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" };
-  const seat: Side = against ?? SIDES.find((side) => me && named[side] === me) ?? (named.attack && !named.defence ? "defence" : "attack");
+  const { named, seat } = seatsAsked(matchup, search, me);
   const seated = SIDES.some((side) => named[side] === me);
   const opponent = mode === "pvp" && seated ? named[otherSide(seat)] : "";
   const offered = mode === "agent" ? stepsOf(problem, steps) : [];
@@ -362,7 +381,6 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onRefus
     <Form onSubmit={() => void submit()}>
       <Card pad="md">
         <Stack>
-          <RoundFacts allocation={allocation} attacks={mode !== "sandbox" && seat === "attack"} problem={problem} />
           <Stack gap="sm">
             <Text strong tone="heading">{t("col.matchup")}</Text>
             <Choices name="mode" inline value={mode} onValue={(next) => pickMode(next as Mode)} options={MODES} />
@@ -438,7 +456,8 @@ export function latestRound(rounds: RoundLine[]): RoundLine | undefined {
 
 export function RoundLobby({ params }: PageProps) {
   const allocationId = Number(params.allocation);
-  const staff = Boolean(useSession().me?.is_staff);
+  const me = useSession().me;
+  const staff = Boolean(me?.is_staff);
   const [liveRound, setLiveRound] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
   const [issued, setIssued] = useState<{ round: number; tokens: BotToken[] } | null>(null);
@@ -549,7 +568,11 @@ export function RoundLobby({ params }: PageProps) {
           {open && askSettled && (matchup
             ? (
               <Columns>
-                <WhatIsPlayed matchup={matchup} problem={problem?.id ?? null} title={problem} wargame={shown.wargame} />
+                <WhatIsPlayed matchup={matchup} problem={problem?.id ?? null} title={problem} wargame={shown.wargame}>
+                  {live === null && problem && (
+                    <RoundFacts allocation={shown} attacks={matchup !== "sandbox" && seatsAsked(matchup, search, me?.user ?? "").seat === "attack"} problem={problem} />
+                  )}
+                </WhatIsPlayed>
                 {live !== null || !problem
                   ? <Card pad="md"><Stack><RoundFacts allocation={shown} attacks={matchup === "atk_vs_bot"} problem={problem} /></Stack></Card>
                   : <RoundForm allocation={shown} matchup={matchup} problem={problem} steps={steps.data ?? []} search={search} start={start} onRefused={() => { problems.reload(); allocation.reload(); }}

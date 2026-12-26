@@ -16,9 +16,12 @@ TERMINAL = "terminal"
 COUNTED_KINDS = (CUSTOMER_DENIED, REPLAY_REFUSED)
 
 
+def benign_cases_given(found: Round) -> bool:
+    return bool((found.snapshot.get("round") or {}).get("benign_cases"))
+
+
 def counted_for(found: Round) -> bool:
-    return (bool(found.matchup) and round_rules.mistakes_counted(found.matchup)
-            and bool((found.snapshot.get("round") or {}).get("benign_cases")))
+    return bool(found.matchup) and round_rules.mistakes_counted(found.matchup) and benign_cases_given(found)
 
 
 def in_play(found: Round, version: RuleSet) -> bool:
@@ -27,9 +30,13 @@ def in_play(found: Round, version: RuleSet) -> bool:
             and (ended is None or version.took_effect <= ended))
 
 
-def counts(found: Round, version: RuleSet, player: Player | None) -> bool:
+def checked_in_play(found: Round, version: RuleSet) -> bool:
     return (version.engine == ENGINE_WAF and version.source == TERMINAL and found.judged_at is None
-            and player is not None and player.client == HUMAN and counted_for(found) and in_play(found, version))
+            and benign_cases_given(found) and in_play(found, version))
+
+
+def counts(found: Round, version: RuleSet, player: Player | None) -> bool:
+    return (player is not None and player.client == HUMAN and counted_for(found) and checked_in_play(found, version))
 
 
 def count_of(found: Round) -> int:

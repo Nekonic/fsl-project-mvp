@@ -47,7 +47,7 @@
 
 Each origin is an attacker source address the range gives this round. A ban of the address at the WAF spends
 the origin: the defender reloads a WAF version whose nginx `deny` covers it, and it is spent the moment that
-version goes live. A version whose `deny` covers a normal customer too is put back when a person defends, and
+version goes live. A version whose `deny` covers a normal customer too is put back, and
 spends nothing: the address answers again. A `limit_req` rate limit, or a request the CRS rules refuse with 403, does not spend an
 origin; only a ban does.
 

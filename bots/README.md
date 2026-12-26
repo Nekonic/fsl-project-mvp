@@ -71,7 +71,8 @@ version as soon as the WAF's `waf-reload` notice reaches the platform, like a hu
 platform then replays the round's benign requests against that version in the background, for the mistakes, and
 shows nothing of it. A human defender's mistake is a WAF version of theirs whose `deny`
 covers a customer's address, or whose replay refused a benign request; the platform puts that
-version back to the one before it. An AI defender is never counted and nothing of its is put back.
+version back to the one before it. An AI defender is never counted; of its versions only one whose
+`deny` covers a customer's address is put back.
 
 On the sensor's host, `analyst` can write the rule file the topology names, read the eve log and run the rule
 check, the rule reload, packet capture on the capture interface and `suricata -r` on its own capture under sudo
@@ -82,8 +83,8 @@ goes live otherwise with no other output; a reload is recorded as the next IDS v
 ## Origins
 
 The attacker plays from a set of source addresses (origins). An origin is spent when a WAF version the defender
-reloads holds an nginx `deny` that covers it, at the moment that version goes live. A human defender's version whose
-`deny` covers a customer too (`deny all;`) is a mistake and is put back, and spends nothing. A CRS rule's 403, a
+reloads holds an nginx `deny` that covers it, at the moment that version goes live. A version whose `deny` covers a
+customer too (`deny all;`) is put back and spends nothing; from a human defender it is a mistake as well. A CRS rule's 403, a
 ModSecurity IP rule and a limit_req spend nothing. A rate limit below twice the busiest benign customer's
 per-origin rate is refused at the reload.
 

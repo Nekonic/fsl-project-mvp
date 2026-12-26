@@ -123,7 +123,7 @@ def refusing_curl(found, cyber_range):
 
 
 @pytest.mark.parametrize("arrange, text", [
-    (with_no_customers, DENY), (played_by_a_bot, DENY),
+    (with_no_customers, DENY), (played_by_a_bot, f"deny {ATTACKER};\n"),
     (with_a_crawler, f"deny {CRAWLER};\ndeny {ATTACKER};\n"),
     (limiting_a_normal_request, "limit_req_zone $binary_remote_addr zone=perip:10m rate=90r/m;\n"),
     (keeping_the_admin_page_for_the_office, "# the admin page is closed\n"),
@@ -280,9 +280,28 @@ def test_a_deny_of_the_attacker_spends_it_when_another_rule_refuses_a_customer(s
     assert started.origins.get().spent_by == "deny"
 
 
-def test_a_deny_nobody_puts_back_spends_every_origin_it_covers(started, cyber_range):
+def test_an_agent_s_deny_that_covers_a_customer_is_put_back_each_time_and_neither_counts_nor_spends(started, cyber_range):
     Origin.objects.create(round=started, origin_id="ru", ip=ATTACKER, label="ru")
     played_by_a_bot(started, cyber_range)
+    for denying in ("deny all;\n", f"{DENY}deny {ATTACKER};\n"):
+        cyber_range.gateway.edited(HTTP, denying, reloaded=True)
+        reloads.waf_reloaded(current(started))
+        lifecycle.end_if_due(current(started))
+        assert cyber_range.gateway.files[HTTP] == ""
+        put_back_noticed(started, cyber_range)
+
+    assert rolled_back(started) == [(2, 1), (3, 1)] and mistaken(started) == []
+    assert started.origins.get().spent_at is None and current(started).phase == "running"
+
+    cyber_range.gateway.edited(HTTP, f"deny {ATTACKER};\n", reloaded=True)
+    reloads.waf_reloaded(current(started))
+
+    assert started.origins.get().spent_by == "deny"
+
+
+def test_a_deny_nobody_puts_back_spends_every_origin_it_covers(started, cyber_range):
+    Origin.objects.create(round=started, origin_id="ru", ip=ATTACKER, label="ru")
+    with_no_customers(started, cyber_range)
     cyber_range.gateway.edited(HTTP, "deny all;\n", reloaded=True)
 
     reloads.waf_reloaded(current(started))

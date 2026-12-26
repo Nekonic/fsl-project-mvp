@@ -40,7 +40,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Each wargame's sensor starts on its own rules, the `ids_rules` of its document; a new wargame starts with none, and the examples w1 and w2 keep theirs (user-orders #188). (2026-11-28, 2026-12-09, 2026-12-10)
 - CRS 920350 is removed at the WAF. (2026-11-25)
 - The WAF audit record carries no response body (`SecAuditLogParts ABCFHJZ`) and drops the request body over 32 KiB (rule 200008); the log path to Elasticsearch carries a record up to 4 MiB: rsyslog `maxMessageSize` 4m on the WAF and the infra, TCP from the infra to the collector on 5140, and filebeat's `max_message_size` 4MiB. (2026-12-07, 2026-12-12)
-- An attacker origin is spent the moment a WAF version the defender reloaded goes live with an nginx `deny` that covers it, whether or not a request met the deny, and keeps that first moment; a version that counts a mistake and whose `deny` covers a customer address (`deny all;`) is put back and spends nothing, while one no mistake is counted for (an AI defender, a wargame with no benign requests) is not put back and spends; a CRS refusal, a ModSecurity `@ipMatch` and `limit_req` spend nothing, and nothing is read from the WAF error log. (2026-11-29, 2026-12-13, 2026-12-25)
+- An attacker origin is spent the moment a WAF version the defender reloaded goes live with an nginx `deny` that covers it, whether or not a request met the deny, and keeps that first moment; a version whose `deny` covers a customer address (`deny all;`) is put back and spends nothing, an AI defender's too, though only a person's counts a mistake; in a wargame with no benign requests it is not put back and spends; a CRS refusal, a ModSecurity `@ipMatch` and `limit_req` spend nothing, and nothing is read from the WAF error log. (2026-11-29, 2026-12-13, 2026-12-25, 2026-12-26)
 - The defender's Kibana shows only logs from the round's start, searches (an allow-list of the parameters, body keys and aggregations Discover sends, and no runtime field named `@timestamp`) and value suggestions alike, also for a staff member who defends; it stays open after the round's end, with its refresh paused when it is opened then, until the range is returned or a newer round starts on it, and an open pane then says so in one line within 10 s; the result page's 로그 보기 leads the defender back to it while it is open; the red team's commands are in an index the defender cannot read. (2026-12-08, 2026-12-23)
 
 ### Attack and bots
@@ -22573,3 +22573,14 @@ Left as ruled: the 제출 box is emptied at the press (review r36 B7), the start
 - A refused mission step names no API word and marks the refused field alone; a broken regular expression and an account name with a space say what is wrong; a refused delete leaves the page with the tab or the next check.
 
 Seen and left: `source_ip : 5.188.10.0/24` finds nothing in Kibana, because the field is a keyword. As type `ip` the range would match and `5.188.10.*`, which works now, would answer an error (both tried on Elasticsearch 8.19.26). The wildcard stays.
+
+## 2026-12-26 — An Agent's `deny all;` is put back, and what is no defect leaves the list (user-orders #28)
+
+Gate 2 was asked for with six known defects named and none fixed. The user: "야 틀렸잖아 너 뭐틀렸는지 몰라? 한네스에 없어?", and on how such an item is written: "그 결함이 뭘 가르키는지 적으라고", "이시스템을 파괘하려고 일부러 그런짓하는지 적으라고". Each was read again against the code.
+
+- **An AI defender's version whose `deny` covers a customer is put back** and spends no source IP. Until now it stood, spent every origin and ended the attacking learner's round as `origins_spent`. It reverses the exception of 2026-12-25 for the AI defender; the Agent still counts no mistake. Two tests held the old rule and now hold this one.
+- **The problem page's 시작 button stood 837 px down**: 212 px under the edge of a browser window on a 1366x768 laptop, 107 px on a 1920x1080 one at 125 %. The attacker's goals and the time limit moved from the right column to the foot of the left one. Reverses the start button's place "left as ruled" in the entry above, which quoted no word of the user.
+- No defect: the problem editor names the line and the reason of a refused WAF file. `return 444` in `server.conf` counts as a mistake.
+- Only on purpose, so left ("그냥 놔둬", 2026-12-08): turning off a range's own records past the reload's check, and `error_page 403 =200`, which hides a refused customer.
+- Left as it is: `source_ip : 5.188.10.0/24` finds nothing in Kibana and `5.188.10.*` works. One field type answers one of the two.
+- Screens are made and judged at PC sizes only. The user: "모바일은 절대 신경쓰지 말라고".

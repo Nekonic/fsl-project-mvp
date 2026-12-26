@@ -53,8 +53,9 @@ Nothing else about what the files would block refuses a reload: a version that r
 does not say so. You learn it as an operator does, from the logs: the customers' refused requests in
 `defence_traffic`, Kibana and the WAF logs. A human defender counts one mistake for each WAF version whose `deny`
 covers a normal customer's address, or whose replay refused a benign request; that version is
-put back to the one before it, and the third mistake loses the round. You are not counted and nothing of yours is
-put back.
+put back to the one before it, and the third mistake loses the round. You are not counted. A version of yours whose
+`deny` covers a normal customer's address (`deny all;` covers them all) is put back too and spends no address of the
+attacker: deny the attacker's own addresses. Nothing else of yours is put back.
 
 ## How to play
 

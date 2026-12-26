@@ -397,14 +397,21 @@ def customers_denied(found: Round, version: RuleSet) -> list[str]:
     return crs.denied_addresses(version.files, customer_addresses(found), configured().waf)
 
 
+def deny_covers_customers(found: Round, version: RuleSet) -> bool:
+    return bool(crs.nginx_denied(version.files, customer_addresses(found), configured().waf))
+
+
 def deny_put_back(found: Round, version: RuleSet) -> bool:
-    return mistakes.counts(found, version, defence_player(found)) and bool(
-        crs.nginx_denied(version.files, customer_addresses(found), configured().waf))
+    return mistakes.checked_in_play(found, version) and deny_covers_customers(found, version)
 
 
 def deny_checked(found: Round, version: RuleSet) -> Mistake | None:
-    denied = customers_denied(found, version) if mistakes.counts(found, version, defence_player(found)) else []
-    return failed_by(found, version, addresses=denied) if denied else None
+    if mistakes.counts(found, version, defence_player(found)):
+        denied = customers_denied(found, version)
+        return failed_by(found, version, addresses=denied) if denied else None
+    if deny_put_back(found, version):
+        put_previous_back(found, version)
+    return None
 
 
 def refused_requests(result: Mapping) -> list[dict]:
@@ -440,7 +447,7 @@ def failed_by(found: Round, version: RuleSet, addresses: Sequence[str] = (),
 def last_good(found: Round, failed: RuleSet) -> RuleSet | None:
     bad = mistakes.failed_versions(found)
     return next((one for one in RuleSet.objects.filter(round=found, engine=ENGINE_WAF, version__lt=failed.version)
-                 .order_by("-version") if one.version not in bad), None)
+                 .order_by("-version") if one.version not in bad and not deny_put_back(found, one)), None)
 
 
 def put_previous_back(found: Round, failed: RuleSet) -> bool:

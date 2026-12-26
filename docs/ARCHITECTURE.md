@@ -1075,7 +1075,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 | 막은 방법 | 소진되나 |
 |---|---|
 | 방어자가 reload한 WAF 버전의 nginx `deny`가 그 IP를 덮음 | 됨. 그 버전이 적용된 시각(`took_effect`)에 |
-| 그 `deny`가 고객 주소도 덮어 실수로 세고 되돌림(`deny all;` 등) | 안 됨 |
+| 그 `deny`가 고객 주소도 덮어 되돌림(`deny all;` 등) | 안 됨 |
 | nginx `limit_req` | 안 됨(2026-12-13, user-orders #210) |
 | CRS 룰의 403, ModSecurity `@ipMatch` | 안 됨 |
 | `geo`와 `return 403` | 안 됨 |
@@ -1100,8 +1100,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   플랫폼이 뜰 때 읽기는 `lifecycle.terminal_reloads`) `lifecycle.spent_by_versions`가 터미널 버전마다
   `attack.spend_by_deny` → `origins.spent_by_deny`를 불러, 아직 소진되지 않은 출발지 가운데 그 버전의 nginx `deny`가
   덮는 것(`crs.nginx_denied`, location 안의 `deny all`은 빼고)을 그 버전의 `took_effect`로 `spent_by: deny` 소진함.
-  - `deny`가 고객 주소를 덮어 실수로 센 버전(`defence.deny_put_back`)은 되돌리므로 건너뜀. 실수를 세지 않는 라운드(방어
-    Agent가 막는 라운드, 정상 요청이 없는 워게임)에서는 파일을 되돌리지 않으므로 그런 `deny`도 소진함.
+  - `deny`가 고객 주소를 덮은 버전(`defence.deny_put_back`)은 되돌리므로 건너뜀. 방어 Agent의 버전도 되돌리고, 실수는
+    사람만 셈. 정상 요청이 없는 워게임에서는 되돌리지 않으므로 그런 `deny`도 소진함.
   - 라운드 시작과 끝 사이의 버전만 셈. 한 번 소진된 출발지는 처음 소진 시각을 지킴. nginx 오류 로그는 Kibana에만 감.
 - ModSecurity-nginx는 phase:1 룰을 rewrite 단계에서, phase:2 룰을 preaccess 단계에서 `limit_req`보다 먼저 실행함. nginx
   `deny`는 그 뒤 access 단계에서 실행됨. 그래서 CRS가 먼저 막은 요청은 `limit_req`와 `deny`에 닿지 않고, 오류 로그에
