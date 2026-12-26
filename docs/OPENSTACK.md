@@ -213,8 +213,8 @@ mechanism). §8 has the symptom.
 
 **MTU.** The tenant networks' MTU is 1442 on OVN (Geneve) and 1450 on VXLAN with
 ML2/OVS. Neutron hands it to every VM, the platform VM sets Docker's MTU to its
-network's (§5.1), and a wargame's target image sets Docker's to its builder's
-(`docs/WARGAME-GUIDE.md` 1.2).
+network's (§5.1), and `deploy/image/prepare.sh` sets a target image's Docker to
+its builder's.
 
 ### 2.1 Install and deploy [admin, once]
 
@@ -412,7 +412,7 @@ allow ran only once the install stopped waiting on the update's exit.
 |---|---|---|
 | platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; Docker Hub; docker.elastic.co; geoip.elastic.co; api.anthropic.com; pypi.org and files.pythonhosted.org; acme-v02.api.letsencrypt.org and api.cloudflare.com | `apt` (Docker, git, nodejs, chrony); the site certificate (§5.8); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; PostgreSQL; Elasticsearch, Kibana and Filebeat; the Agents (`cr-bots`); `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
-| a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | whatever the folder's `install.sh` downloads | the site's packages and container images |
+| a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | mirror.kakao.com (Ubuntu), the registries its `compose.yaml` names, and whatever its `install.sh` downloads | the site's packages and container images |
 | the VM that runs `bin/bake` (README "설치" 2) | the cloud's API; astral.sh; github.com; pypi.org and files.pythonhosted.org | uv; the repository; `uv run`'s sync |
 | the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org; cloud-images.ubuntu.com; kali.download | `bin/cloud`; `init`'s base image and the two bases uploaded by hand; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
 
@@ -798,8 +798,8 @@ infra images boot with a trimmed cloud-init" has the measurements.
 
 **`bin/bake <folder> [file ...]`** makes every image, a role's from
 `deploy/roles/<role>` and a wargame's target from any other folder. The folder
-holds `image.yaml`, `install.sh` and the files `install.sh` uses; a file that
-cannot be in the repo is given after the folder.
+holds `install.sh`, or for a target `compose.yaml`, with the files they use and
+`image.yaml`; a file that cannot be in the repo is given after the folder.
 
 ```bash
 uv run bin/bake deploy/roles/waf
@@ -808,9 +808,10 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 
 | `image.yaml` | Meaning | Left out |
 |---|---|---|
-| `base` | the builder's image in Glance | refused |
+| `base` | the builder's image in Glance | `ubuntu-24.04` |
 | `user` | the base image's login user | `ubuntu` |
 | `port` | the port a target's site answers on | 80 |
+| `values` | the command a target's `reset` runs to print what the attacker is after | the folder brings its own `range/reset` or `range/check` |
 | `flavor` | the builder's flavor | the role's, or `target`'s, in `compute.flavors` |
 
 A Nova snapshot takes the builder's root disk as the image's `min_disk`, and
@@ -827,7 +828,10 @@ free instance (§3.2). The key and the `clouds.yaml` entry come from
 1. It boots `bake-<image>` with the `cr_image` property (up to three tries),
    and waits for ssh (up to 900 s) and for cloud-init.
 2. It copies the folder and the extra files to `/tmp/<name>/` and runs
-   `install.sh` as root. `install.ps1` is refused: only Linux images are made.
+   `install.sh` as root. For a target `deploy/image/prepare.sh` runs before it
+   (the boot trim, and with a `compose.yaml` Docker and the site's images) and
+   `deploy/image/finish.sh` after it (the start units and the judge files).
+   `install.ps1` is refused: only Linux images are made.
 3. For a role it checks what `install.sh` leaves for the range's boot: every
    unit of `IDLE_AT_BOOT` masked, no first-boot update, the role's
    `cloud-init.cfg` in place and `cloud-init-main` enabled, `quiet` on the
@@ -835,7 +839,8 @@ free instance (§3.2). The key and the `clouds.yaml` entry come from
    valid rsyslog configuration and dhcpcd's lines (kali), an empty machine id
    and no cloud-init instance.
 4. For a target it reboots the builder and waits up to 600 s until the site
-   answers on its port with a code from 200 to 499. Then
+   answers on its port with a code from 200 to 499, and runs the site's
+   `reset` once, which must print a value. Then
    `deploy/image/seal.sh` removes the ssh host keys, the machine id, the
    builder's keys, shell histories, logs and the copied files, resets
    cloud-init, and checks that they are gone and that `/opt/range/reset` and

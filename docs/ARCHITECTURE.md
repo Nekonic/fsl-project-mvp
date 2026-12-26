@@ -285,7 +285,7 @@ bin/
   acceptance                  test/ 실행. --only로 모듈을 고름
   cloud                       클라우드 전체. 관리자 range API를 bots/rest.py로 호출
   platform-rebuild            bin/cloud가 불러 쓰는 라이브러리. 플랫폼 VM 재구축과 제자리 배포. 준비 확인만 bots/rest.py를 거치지 않고 urllib로 /api/auth/csrf/를 부름
-  bake                        폴더(image.yaml, install.sh) 하나로 이미지를 만듦. `cr_image` property를 단 빌더 VM에서 install.sh를 돌리고 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 역할이면 이름을 cloud.yaml에 적고, target이면 재부팅 뒤 사이트가 답하는지 보고 deploy/image/seal.sh로 흔적을 지운 뒤 id를 찍음. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움
+  bake                        폴더 하나로 이미지를 만듦. `cr_image` property를 단 빌더 VM에서 설치하고 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 역할이면 install.sh를 돌리고 이름을 cloud.yaml에 적음. target이면 compose.yaml이나 install.sh의 앞뒤로 deploy/image/의 prepare.sh와 finish.sh를 돌리고, 재부팅 뒤 사이트가 답하는지와 reset이 값을 찍는지 보고, seal.sh로 흔적을 지운 뒤 id를 찍음. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움
   backup  prune               DB 백업(pg_dump custom format), 복원(--restore), 닫힌 할당 정리
   facts                       origin/dev, 플랫폼 VM, API에서 지금 상태를 읽어 ~/.cache/fsl-work/facts.txt에 씀
   orders-check                user-orders.md와 user-orders-archive.md의 끝남 줄마다 적힌 검사를 돌림
@@ -411,9 +411,9 @@ test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라�
 apps/<app>/    대상 앱(`apps/board`: w1의 Django 게시판. 디렉터리 이름은 이미지 이름임. w2는 VM에 바로 설치하므로 여기 없음). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/cloud up이 워게임을 담은 적 없는 저장소에 가져옴)
                REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)
-               image/(그 워게임의 target 이미지를 만드는 폴더. image.yaml(처음 이미지), install.sh. w1: compose.yaml, compose.init.yaml(빈 볼륨에 DB를 만드는 첫 시작), range/reset, boot/board-up.service(시작 유닛),
-               boot/60-vda-read-ahead.rules(부팅 디스크 read-ahead 4 MiB). w2: server/(nginx, PHP, MariaDB 설정), range/reset, check, judge.sql(변경을 적는 trigger), boot/site-ready.service(시작 유닛). cloud-init 설정과 유닛은 deploy/roles/waf/를 가리키는 링크. w2의 사이트 파일과 DB는 저장소에 없음. 만드는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
-deploy/        roles/<kali|waf|infra>/(역할 이미지를 만드는 폴더)  image/seal.sh(target 이미지에서 흔적을 지우고 확인함)  range/topology.yaml(모든 워게임의 공용 range와 구성도 자리)
+               image/(그 워게임의 target 이미지를 만드는 폴더. image.yaml, install.sh. w1: compose.yaml, compose.init.yaml(빈 볼륨에 DB를 만드는 첫 시작), range/reset.
+               w2: server/(nginx, PHP, MariaDB 설정), range/reset, check, judge.sql(변경을 적는 trigger), boot/site-ready.service(페이지 4개를 미리 여는 시작 유닛). w2의 사이트 파일과 DB는 저장소에 없음. 만드는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
+deploy/        roles/<kali|waf|infra>/(역할 이미지를 만드는 폴더)  image/(모든 target 이미지에 bin/bake가 쓰는 파일. prepare.sh(부팅 줄이기, Docker), finish.sh(시작 유닛, 판정 파일), site.service, site-ready.service, reset(`values` 명령이 찍은 줄을 판정 값으로 바꿈), asked-once.sh, seal.sh(흔적을 지우고 확인함), boot/(cloud-init 설정과 유닛은 deploy/roles/waf/를 가리키는 링크))  range/topology.yaml(모든 워게임의 공용 range와 구성도 자리)
                openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
 front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단계가 빌드하고 nginx가 /srv/front로 내줌

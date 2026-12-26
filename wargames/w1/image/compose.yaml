@@ -5,7 +5,6 @@ services:
     image: ghcr.io/nekonic/cr-board:dev
     container_name: board
     hostname: board
-    pull_policy: never
     command: ["gunicorn", "board.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
     networks: [front, backend]
     ports: ["80:8000"]
@@ -31,7 +30,6 @@ services:
     image: mysql@sha256:0744ee5ef89ce6ccfa13de3e579fe6b9e27f93dd70da9c06d2c908b1b193fb8d
     container_name: board-db
     hostname: board-db
-    pull_policy: never
     networks: [backend]
     user: mysql
     entrypoint: ["mysqld"]

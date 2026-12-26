@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 WARGAMES = Path(__file__).resolve().parents[3] / "wargames"
+IMAGE = WARGAMES.parent / "deploy" / "image"
 W1, W2 = (WARGAMES / name / "image" for name in ("w1", "w2"))
 ITOA64 = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
@@ -92,7 +93,8 @@ def test_the_w2_triggers_write_the_objectives_its_document_judges_by_a_change():
 
 
 @pytest.mark.parametrize("unit, needs, command", [
-    (W1 / "boot" / "board-up.service", "docker.service", "docker compose up -d --wait "),
+    (IMAGE / "site.service", "docker.service", "docker compose up -d --pull never --no-build"),
+    (IMAGE / "site-ready.service", "site.service", "curl -ksS --retry "),
     (W2 / "boot" / "site-ready.service", "mariadb.service php8.1-fpm.service nginx.service", "curl -fsS --retry "),
 ], ids=lambda given: given.name if isinstance(given, Path) else "")
 def test_a_range_reports_ready_only_after_its_site_answers(unit, needs, command):

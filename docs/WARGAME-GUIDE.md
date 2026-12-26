@@ -1,7 +1,47 @@
 # 워게임 만들기 가이드
 
-워게임은 이름을 적고 target 이미지를 골라 만듭니다. target은 공격받는 사이트가 도는 VM이고, target 이미지는 그 VM의 디스크
-이미지입니다. 폴더 하나를 만들고 `bin/bake <폴더>`를 돌려서 만듭니다. 예제는 워게임 1(커뮤니티 게시판)과 워게임 2(동아리
+공격받을 사이트를 파일 2개로 적고 명령 하나를 돌리면 이미지가 됩니다. 관리자 화면에서 이름을 적고 그 이미지를 고르면
+문제까지 만들어집니다. 게시판을 예로 듭니다.
+
+1. 폴더 `my-board`를 만들고 `compose.yaml`에 사이트의 컨테이너를 적습니다.
+
+   ```yaml
+   services:
+     web:
+       image: ghcr.io/nekonic/cr-board:dev
+       command: ["./entrypoint.sh"]
+       restart: on-failure
+       ports: ["80:8000"]
+       environment:
+         BOARD_DB_HOST: db
+         BOARD_DB_NAME: board
+         BOARD_DB_USER: board
+         BOARD_DB_PASSWORD: board
+     db:
+       image: mysql:8.4
+       environment:
+         MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+         MYSQL_DATABASE: board
+         MYSQL_USER: board
+         MYSQL_PASSWORD: board
+   ```
+
+2. 같은 폴더의 `image.yaml`에 공격자가 노리는 데이터를 찍는 명령을 한 줄로 적습니다.
+
+   ```yaml
+   values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT username, password FROM auth_user"
+   ```
+
+3. 저장소 폴더에서 이미지를 만듭니다.
+
+   ```bash
+   uv run bin/bake ~/my-board
+   ```
+
+4. 관리자 화면의 워게임에서 추가를 누르고, 이름을 적고, 방금 만든 이미지를 고르고, 만들기를 누릅니다. 점검을 통과하면
+   문제가 공개됩니다.
+
+아래는 단계마다 더 정할 수 있는 내용과 막힐 때 볼 내용입니다. 예제는 워게임 1(커뮤니티 게시판)과 워게임 2(동아리
 웹사이트)이고, 폴더는 `wargames/w1/image/`와 `wargames/w2/image/`입니다.
 
 | 단계 | 하는 일 | 어디서 |
@@ -37,55 +77,55 @@
 
 | 파일 | 내용 |
 |---|---|
-| `image.yaml` | `base`에 처음 이미지의 Glance 이름을 적음. 꼭 있어야 함 |
-| `install.sh` | 처음 이미지로 띄운 VM에서 root로 한 번 돌아 사이트를 설치함. 꼭 있어야 함 |
-| `range/reset`, `range/check` | 판정 파일(1.3). `install.sh`가 `/opt/range/`에 넣음 |
-| 그 밖의 파일 | `install.sh`가 쓰는 설정, 유닛, 소스 |
+| `compose.yaml` | 컨테이너로 도는 사이트 |
+| `install.sh` | 컨테이너가 아닌 사이트의 설치 명령. `compose.yaml`과 함께 두면 컨테이너 이미지를 받은 뒤, 사이트를 켜기 전에 돎 |
+| `image.yaml` | 공격자가 노리는 데이터를 찍는 명령(`values`)과, 기본값과 다른 설정 |
+| `range/reset`, `range/check` | 판정을 직접 짤 때만 둠(1.3) |
+| 그 밖의 파일 | `compose.yaml`이나 `install.sh`가 쓰는 설정과 소스 |
 
-`image.yaml`은 보통 한 줄입니다.
-
-```yaml
-base: ubuntu-24.04
-```
-
-아래 값은 기본값과 다를 때만 적습니다.
+`compose.yaml`과 `install.sh` 가운데 하나는 있어야 하고, `values`와 판정 파일 가운데 하나도 있어야 합니다. `image.yaml`에
+적을 수 있는 값은 다음과 같습니다.
 
 | 키 | 뜻 | 기본값 |
 |---|---|---|
-| `user` | 처음 이미지의 로그인 계정 | `ubuntu` |
+| `values` | 노리는 데이터를 한 줄에 하나씩 `이름 값`으로 찍는 명령. 컨테이너 사이트에서는 `compose.yaml`이 있는 폴더에서 돎 | 없음 |
 | `port` | 사이트가 받는 포트 | 80 |
+| `base` | 처음 이미지의 Glance 이름 | `ubuntu-24.04` |
+| `user` | 처음 이미지의 로그인 계정 | `ubuntu` |
 | `flavor` | 이미지를 만드는 VM의 크기 | `cloud.yaml`의 `compute.flavors.target` |
+
+`values`가 찍는 값은 비밀번호 해시처럼 다른 글에 우연히 나오지 않을 만큼 길어야 합니다. 회원 이름과 해시를 찍으면, 공격자가
+해시를 하나라도 가져갔을 때 목표가 탈취됩니다.
 
 DB 덤프처럼 저장소에 올릴 수 없는 파일은 폴더에 넣지 않고 명령 끝에 적습니다(1.4). `install.sh` 옆에 같은 이름으로
 놓입니다.
 
 ### 1.2 install.sh
 
-컨테이너로 도는 사이트면 `cp -rL wargames/w1/image ~/my-site`처럼 복사해 `compose.yaml`, `board_filled`,
-`range/reset`을 자기 사이트에 맞게 바꿉니다. 폴더 안의 링크를 파일로 바꾸려면 `-L`이 있어야 합니다. 패키지로 설치하는 사이트면 `wargames/w2/image/`를 봅니다. 지킬 규칙은 다음과 같습니다.
+컨테이너가 아닌 사이트는 설치 명령을 그대로 적습니다. root로 돌고, 시작할 때의 위치는 폴더 안입니다.
 
-| 규칙 | 지키지 않으면 |
+```bash
+#!/bin/sh
+set -eu
+apt-get install -y nginx
+cp -r site/. /var/www/html/
+```
+
+부팅 때 켜져야 하는 서비스는 `systemctl enable`로 켭니다. apt로 설치한 서비스는 보통 이미 켜져 있습니다. 다음 일은
+`bin/bake`가 하므로 적지 않습니다.
+
+| `bin/bake`가 하는 일 | 파일 |
 |---|---|
-| 사이트가 부팅만으로, 인터넷 없이 뜸. 패키지는 `systemctl enable`, 컨테이너는 부팅 유닛과 `pull_policy: never` | range가 준비되지 않음 |
-| 사이트를 띄우는 유닛을 `Before=cloud-final.service`로 둠 | 사이트가 다 뜨기 전에 준비 완료가 될 수 있음 |
-| 회원, 글, 상품처럼 학습자가 라운드 시작 때 볼 데이터를 넣음 | 공격자가 노릴 목표가 없음 |
-| 실패하면 0이 아닌 코드로 끝남(`set -eu`) | 설치하다 만 이미지가 만들어짐 |
-| `snapd`, `modemmanager`, `lxd-installer`를 지움 | cloud-init의 마지막 단계가 이들을 기다려 target이 75~81초 늦게 준비됨(2026-12-09) |
-| Docker 네트워크의 MTU를 VM의 NIC와 맞춤 | 큰 응답이 range에서 끊김 |
-| `systemd-timesyncd`를 켜 둠 | target 시계가 플랫폼과 맞지 않아 range가 준비되지 않음 |
+| 쓰지 않는 패키지와 타이머를 끄고 부팅을 줄임 | `deploy/image/prepare.sh` |
+| Docker를 설치하고 MTU를 맞추고 컨테이너 이미지를 받음(`compose.yaml`이 있을 때) | `deploy/image/prepare.sh` |
+| 부팅하면 사이트를 켜고, 사이트가 답한 뒤에 준비 완료로 넘어가게 함 | `deploy/image/finish.sh` |
+| 판정 파일을 root만 쓸 수 있게 넣음 | `deploy/image/finish.sh` |
 
-워게임 1의 `install.sh`가 하는 일은 다음과 같습니다.
+range에는 인터넷이 없습니다. 부팅할 때마다 인터넷에서 파일을 받는 사이트는 뜨지 않습니다.
 
-| 함수 | 하는 일 |
-|---|---|
-| `boot_trimmed` | 쓰지 않는 패키지와 타이머를 끄고, 커널을 initramfs 없이 올리고, cloud-init을 프로세스 하나로 돌리고, 부팅 디스크의 read-ahead를 4 MiB로 늘림. 모두 부팅을 빠르게 하는 설정임 |
-| `docker_installed` | Docker와 compose를 설치하고 MTU와 로그 크기(컨테이너마다 20 MB)를 정함 |
-| `board_filled` | 컨테이너 이미지를 받고 DB를 만들고 `migrate`와 `seed`를 한 번 돌린 뒤 부팅 유닛 `board-up.service`를 켬 |
-
-`migrate`와 `seed`의 결과는 `board-db` 볼륨에 남아 이미지에 들어가므로, range가 부팅할 때는 컨테이너를 시작만 합니다.
-게시판 이미지 `cr-board:dev`는 `dev`에 push된 마지막 커밋으로 만든 이미지라서, `apps/board/`를 고쳤으면 push한 뒤에
-`bin/bake`를 돌립니다. `compose.init.yaml`은 빈 볼륨에 DB를 처음 만들 때만 겹쳐 쓰는 파일입니다. 그 뒤에는 MySQL 이미지의 entrypoint를 거치지 않고
-`mysqld`를 바로 띄워 부팅 시간을 줄입니다.
+워게임 1의 `install.sh`는 DB를 만들고 `migrate`와 `seed`를 한 번 돌립니다. 결과가 이미지에 남아서 range는 컨테이너를 시작만
+합니다. 게시판 이미지 `cr-board:dev`는 `dev`에 push된 마지막 커밋으로 만든 이미지라서, `apps/board/`를 고쳤으면 push한 뒤에
+`bin/bake`를 돌립니다. `compose.init.yaml`은 빈 볼륨에 DB를 처음 만들 때만 겹쳐 쓰는 파일입니다.
 
 워게임 2는 2024년 7월의 동아리 웹사이트이고 소프트웨어도 그달의 버전입니다. 처음 이미지는 Ubuntu의 2024년 7월 26일
 cloud image(`ubuntu-22.04-20240726`)이고, 패키지는 `https://snapshot.ubuntu.com`의 2024년 7월 29일 저장소에서 받습니다.
@@ -93,6 +133,10 @@ cloud image(`ubuntu-22.04-20240726`)이고, 패키지는 `https://snapshot.ubunt
 `25_김영빈`을 빼고 `24_사용자1`처럼 입학년도와 번호로 적었습니다. 이 파일은 공개 저장소에 올리지 않습니다.
 
 ### 1.3 판정 파일
+
+`values`를 적었으면 `bin/bake`가 reset을 만들어 넣으므로 이 절은 건너뜁니다. 폴더에 `install.sh`가 없으면 그 reset은 라운드마다
+컨테이너와 볼륨을 지우고 처음부터 다시 켭니다. `install.sh`가 있으면 값만 다시 읽으므로, 공격자가 바꾼 데이터는 range를
+반납할 때까지 남습니다. 라운드마다 되돌리거나, 변조로 판정하려면 아래 파일을 직접 짜서 `range/`에 둡니다.
 
 플랫폼은 라운드 동안 이 두 파일을 실행해서 목표를 잃었는지 압니다. 학습자 쪽에서는 이 파일에 닿지 않습니다.
 
@@ -158,12 +202,13 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 `bin/bake`는 다음 순서로 일합니다.
 
 1. `base`로 VM `bake-<이미지 이름>`을 띄웁니다.
-2. 폴더와 명령 끝에 적은 파일을 올리고 `install.sh`를 돌립니다.
+2. 폴더와 명령 끝에 적은 파일을 올리고 사이트를 설치합니다(1.2).
 3. VM을 재부팅하고 사이트가 `port`에서 답할 때까지 600초까지 기다립니다. 응답 코드가 200에서 499 사이면 됩니다. 이때
    `/etc/slot.env`의 사이트 이름은 `<폴더 이름>.bake.test`입니다.
-4. ssh 호스트 키, machine id, 내 공개 키, 셸 기록, 로그, 올린 파일을 지우고 cloud-init을 처음 상태로 되돌립니다.
-5. 지워졌는지, 판정 파일이 root 소유에 권한 700인지 봅니다.
-6. VM을 끄고 이미지로 저장한 뒤 VM을 지웁니다.
+4. reset을 한 번 돌려 값이 나오는지 봅니다. `reset prints 30 values in 41 s`처럼 개수와 걸린 시간이 나옵니다.
+5. ssh 호스트 키, machine id, 내 공개 키, 셸 기록, 로그, 올린 파일을 지우고 cloud-init을 처음 상태로 되돌립니다.
+6. 지워졌는지, 판정 파일이 root 소유에 권한 700인지 봅니다.
+7. VM을 끄고 이미지로 저장한 뒤 VM을 지웁니다.
 
 끝나면 이미지의 이름과 id가 나옵니다. 2단계에서 이 이미지를 고릅니다. 워게임 2는 8분 34초 걸렸습니다(2026-12-24).
 
@@ -174,7 +219,7 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 이미지 이름은 폴더 이름에 날짜와 시각을 붙인 이름입니다. 폴더가 git 저장소 안에 있으면 그 커밋이 이미지의 `commit`
 속성에 남고, 커밋하지 않은 변경이 있으면 끝에 `-dirty`가 붙습니다.
 
-중간에 실패하면 이유를 찍고 VM을 남겨 둡니다. `cloud.yaml`의 ssh 키로 들어가 원인을 봅니다. 5번에서 멈췄으면 키가 이미
+중간에 실패하면 이유를 찍고 VM을 남겨 둡니다. `cloud.yaml`의 ssh 키로 들어가 원인을 봅니다. 6번에서 멈췄으면 키가 이미
 지워졌으므로 `uv run openstack server reboot --wait bake-<이미지 이름>`으로 재부팅한 뒤 들어갑니다. 다 봤으면 지웁니다. `bin/cloud up`도 이 VM을 지우므로, 이미지를 만드는 동안에는
 `bin/cloud up`을 돌리지 않습니다.
 

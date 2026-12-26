@@ -23,7 +23,7 @@ MADE = re.compile(r"(infra|shop)-\d{8}-\d{6}")
 class Cloud:
     def __init__(self, module, trouble):
         self.module, self.trouble = module, trouble
-        self.images, self.servers, self.asked, self.sent = {}, {}, [], {}
+        self.images, self.servers, self.asked, self.sent, self.steps = {}, {}, [], {}, []
         self.now, self.boots, self.failures = 0.0, 1, {"two creates fail": 2, "every create fails": 9}.get(trouble, 0)
 
     def sleep(self, seconds):
@@ -77,8 +77,13 @@ class Cloud:
         if command.endswith("tar -C /tmp -xf -"):
             with tarfile.open(fileobj=stdin) as archive:
                 self.sent = {member.name: member.isfile() for member in archive.getmembers()}
-        if command.endswith("install.sh"):
-            return int(self.trouble == "install fails"), ""
+        if step := re.search(r"/(\.image/\w+\.sh|install\.sh)( .*)?$", command):
+            self.steps.append((step[1], shlex.split(step[2] or "")))
+            return int(self.trouble == "install fails" and step[1] == "install.sh"), ""
+        if "/opt/range/reset" in command and "check()" not in command:
+            assert self.boots == 2, "the values are read from the site as a range boots it"
+            return {"reset fails": (1, ""), "reset prints nothing": (0, '{"values": {}}'),
+                    "reset prints no JSON": (0, "admin hash")}.get(self.trouble, (0, '{"values": {"admin": "hash"}}'))
         if "systemctl reboot" in command:
             self.boots += 1
         if command.startswith("curl"):
@@ -142,6 +147,7 @@ def test_a_role_s_bake_leaves_an_active_image_and_no_builder_and_names_it_in_clo
     [(image, status)] = cloud.images.items()
     assert MADE.fullmatch(image) and status == "active" and cloud.servers == {} and cloud.boots == 1
     assert cloud.sent["infra/local.rules"], "a link would dangle on the builder"
+    assert cloud.steps == [("install.sh", [])]
     masked = re.search(r'^IDLE_AT_BOOT="(.*)"', (INFRA / "install.sh").read_text(), re.M)[1].split()
     assert {*(f"{unit} masked" for unit in masked), "GRUB boots without the initramfs"} < set(cloud.checked)
     before, after = SETTINGS.splitlines(), module.CLOUD.read_text().splitlines()
@@ -159,6 +165,7 @@ def test_a_target_s_bake_takes_what_is_not_in_the_repo_sees_the_site_after_a_reb
     [image] = cloud.images
     assert MADE.fullmatch(image) and cloud.servers == {} and cloud.boots == 2
     assert cloud.sent["shop/install.sh"] and cloud.sent["shop/site.tar.gz"]
+    assert cloud.steps == [(".image/prepare.sh", []), ("install.sh", []), (".image/finish.sh", [""])]
     [asked] = [argv[-1] for argv in cloud.asked if argv[-1].startswith("curl")]
     assert asked.endswith("https://127.0.0.1:8443/")
     [created] = [argv for argv in cloud.asked if argv[3:5] == ["server", "create"]]
@@ -166,8 +173,27 @@ def test_a_target_s_bake_takes_what_is_not_in_the_repo_sees_the_site_after_a_reb
     assert f"image {image}, id id-of-it" in capsys.readouterr().out and module.CLOUD.read_text() == SETTINGS
 
 
+def test_a_compose_file_and_one_command_are_a_whole_folder(bake, tmp_path, capsys):
+    folder = tmp_path / "shop"
+    folder.mkdir()
+    (folder / "compose.yaml").write_text("services: {}\n")
+    (folder / "image.yaml").write_text("""values: db -e "SELECT name, hash FROM users"\n""")
+    cloud, run = bake()
+
+    assert run(folder) == 0
+
+    assert cloud.steps == [(".image/prepare.sh", []), (".image/finish.sh", ['db -e "SELECT name, hash FROM users"'])]
+    assert cloud.sent["shop/.image/reset"] and cloud.sent["shop/.image/boot/cloud-init.cfg"]
+    [created] = [argv for argv in cloud.asked if argv[3:5] == ["server", "create"]]
+    assert " --image ubuntu-24.04 " in " ".join(created)
+    assert "reset prints 1 values" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("trouble, said, builder", [
     ("install fails", "install.sh failed", True),
+    ("reset fails", "reset exited 1 with no values", True),
+    ("reset prints nothing", "reset exited 0 with no values", True),
+    ("reset prints no JSON", "reset exited 0 with no values", True),
     ("check fails", "checks failed .two.", True),
     ("answer cut short", "they stopped half way", True),
     ("never back", "gave no ssh in 900 s", True),
@@ -195,9 +221,9 @@ def windows(shop):
 
 @pytest.mark.parametrize("change, said", [
     (windows, "makes only Linux images for now"),
-    (lambda shop: (shop / "install.sh").unlink(), "has no install.sh"),
-    (lambda shop: (shop / "image.yaml").unlink(), "has no image.yaml"),
-    (lambda shop: (shop / "image.yaml").write_text("user: ubuntu\n"), "must name base"),
+    (lambda shop: (shop / "install.sh").unlink(), "has no install.sh or compose.yaml"),
+    (lambda shop: (shop / "range/reset").unlink(), "needs values, the command that prints"),
+    (lambda shop: (shop / "image.yaml").write_text("values: cat /srv/members\n"), "both range/reset and values"),
     (lambda shop: (shop / "image.yaml").write_text("base: u\nprot: 80\n"), "nothing else"),
     (lambda shop: (shop / "a-link").symlink_to("../elsewhere"), "a-link cannot be read"),
     (lambda shop: None, "gone.tar.gz cannot be read"),
@@ -269,3 +295,37 @@ def test_a_judge_file_another_account_may_run_or_one_that_was_not_installed_fail
     host.at("opt/range/reset").unlink()
 
     assert (failed("reset"), failed()) == (JUDGES, JUDGES[1:])
+
+
+@pytest.fixture
+def printed(tmp_path):
+    def reset(command, **shims):
+        (tmp_path / "values").write_text(command)
+        host = Host(tmp_path, **shims)
+        text = (ROOT / "deploy/image/reset").read_text().replace("/opt/range", str(tmp_path)).replace(
+            "SECONDS = 100", "SECONDS = 2")
+        ran = subprocess.run([sys.executable, "-c", text], capture_output=True, text=True, timeout=30, env=host.env,
+                             stdin=subprocess.DEVNULL)
+        return ran.returncode, ran.stdout and json.loads(ran.stdout)["values"], host.log()
+
+    return reset
+
+
+@pytest.mark.parametrize("command, values", [
+    ("printf 'admin\\tpbkdf2$1$a b\\n\\njiwoo hash-j\\n'", {"admin": "pbkdf2$1$a b", "jiwoo": "hash-j"}),
+    ("printf 'one-secret\\nanother\\n'", {"1": "one-secret", "2": "another"})])
+def test_the_values_command_s_lines_become_what_the_platform_reads(printed, command, values):
+    assert printed(command) == (0, values, [])
+
+
+@pytest.mark.parametrize("command", ["true", "echo admin hash; exit 1"])
+def test_a_values_command_that_fails_or_prints_nothing_until_the_end_leaves_no_values(printed, command):
+    assert printed(command) == (1, "", [])
+
+
+def test_a_site_of_containers_alone_starts_from_nothing_each_round_and_is_waited_for(printed, tmp_path):
+    (tmp_path / "from-nothing").touch()
+    said = {name: f'echo "{name} $*" >> "$ROOT/log"' for name in ("docker", "systemctl")}
+
+    assert printed('[ -e "$ROOT/up" ] && echo admin hash || { touch "$ROOT/up"; exit 1; }', **said) == (
+        0, {"admin": "hash"}, ["docker compose down -v -t 1", "systemctl restart site.service site-ready.service"])

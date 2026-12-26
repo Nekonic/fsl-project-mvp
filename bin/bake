@@ -26,7 +26,11 @@ ROLES = ROOT / "deploy/roles"
 UTC9 = timezone(timedelta(hours=9))
 CLOUD = ROOT / "deploy/openstack/cloud.yaml"
 DECLARATION = "image.yaml"
-SEAL = ROOT / "deploy/image/seal.sh"
+IMAGE = ROOT / "deploy/image"
+SEAL = IMAGE / "seal.sh"
+ASKED_ONCE = IMAGE / "asked-once.sh"
+SHARED = ".image"
+BASE = "ubuntu-24.04"
 THIS_MACHINE = Path("/var/lib/cloud/data/instance-id")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 GROUP = "cr-bake"
@@ -55,24 +59,38 @@ class Folder:
     path: Path
     name: str
     role: str
-    base: str
+    base: str = BASE
     user: str = "ubuntu"
     port: int = 80
     flavor: str = ""
+    values: str = ""
 
 
 def folder_at(path: Path) -> Folder:
     path = path.resolve()
-    if not (path / DECLARATION).is_file():
-        raise Refused(f"bake: {path} has no {DECLARATION}, which names the base image (base: ubuntu-24.04)")
-    declared = yaml.safe_load((path / DECLARATION).read_text(encoding="utf-8")) or {}
-    known = ("base", "user", "port", "flavor")
-    if not isinstance(declared, dict) or not declared.get("base") or set(declared) - set(known):
-        raise Refused(f"bake: {path / DECLARATION} must name base and may name {', '.join(known[1:])}, nothing else")
+    declared = {}
+    if (path / DECLARATION).is_file():
+        declared = yaml.safe_load((path / DECLARATION).read_text(encoding="utf-8")) or {}
+    known = {"base", "user", "port", "flavor", "values"}
+    if not isinstance(declared, dict) or set(declared) - known:
+        raise Refused(f"bake: {path / DECLARATION} may name {', '.join(sorted(known))}, nothing else")
     name = path.parent.name if path.name == "image" else path.name
     if not NAME.fullmatch(name):
         raise Refused(f"bake: {name} becomes the image's name; use letters, digits, '.', '_' and '-' only")
-    return Folder(path=path, name=name, role=path.name if path.parent == ROLES else "", **declared)
+    folder = Folder(path=path, name=name, role=path.name if path.parent == ROLES else "", **declared)
+    refuse_unjudged(folder)
+    return folder
+
+
+def refuse_unjudged(folder: Folder) -> None:
+    written = [judge for judge in ("reset", "check") if (folder.path / "range" / judge).is_file()]
+    if folder.role or not any((folder.path / name).is_file() for name in INSTALLERS):
+        return
+    if folder.values and "reset" in written:
+        raise Refused(f"bake: {folder.path} has both range/reset and values in {DECLARATION}; keep one")
+    if not folder.values and not written:
+        raise Refused(f"bake: {folder.path / DECLARATION} needs values, the command that prints what an attacker is "
+                      f"after, one 'name value' a line")
 
 
 def installer_of(folder: Folder):
@@ -103,13 +121,12 @@ def with_role_image(written: bytes, role: str, image: str) -> bytes:
 def arguments(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="bake",
-        description="Make one OpenStack image from a folder: boot a builder VM from the base image its image.yaml "
-                    "names, copy the folder there, run its install.sh, check the result, snapshot the VM into Glance "
-                    "and delete it. deploy/roles/<role> makes a role's image and names it in cloud.yaml; any other "
+        description="Make one OpenStack image from a folder: boot a builder VM, install the site of its "
+                    "compose.yaml or install.sh, check the result, snapshot the VM into Glance and delete it. deploy/roles/<role> makes a role's image and names it in cloud.yaml; any other "
                     "folder makes a wargame's target image and prints its id. The builder carries the cr_image "
                     "property, so bin/cloud up deletes one a failed bake left. Run it with uv run, on a VM of the "
                     "project (docs/OPENSTACK.md section 3.6).")
-    parser.add_argument("folder", type=Path, help="the folder with image.yaml and install.sh")
+    parser.add_argument("folder", type=Path, help="the folder with compose.yaml or install.sh")
     parser.add_argument("extra", nargs="*", type=Path,
                         help="a file or folder put beside install.sh on the builder, for what cannot be in the repo")
     parser.add_argument("--network", help="the builder's network, with egress; this VM's own when left out")
@@ -176,6 +193,8 @@ class Bake:
         try:
             with tarfile.open(fileobj=self.packed, mode="w", dereference=True) as archive:
                 archive.add(self.folder.path, arcname=name, filter=without_caches)
+                if not self.folder.role:
+                    archive.add(IMAGE, arcname=f"{name}/{SHARED}", filter=without_caches)
                 for path in self.extra:
                     archive.add(path, arcname=f"{name}/{path.name}")
         except OSError as unread:
@@ -215,14 +234,18 @@ class Bake:
         say(f"ssh answers and cloud-init is done after {time.monotonic() - started:.0f} s")
 
     def installed(self) -> None:
-        name = self.folder.name
+        name, own = self.folder.name, ["install.sh"] if (self.folder.path / "install.sh").is_file() else []
         self.ssh(f"rm -rf /tmp/{name} && tar -C /tmp -xf -", stdin=self.packed)
-        started = time.monotonic()
-        say(f"install.sh of {name} starts")
-        done = self.ssh(f"chmod +x /tmp/{name}/install.sh && sudo /tmp/{name}/install.sh", check=False, shown=True)
-        say(f"install.sh exited {done.returncode} after {time.monotonic() - started:.0f} s")
-        if done.returncode != 0:
-            raise Refused(f"bake: install.sh failed; {self.builder} at {self.address} is kept for a look")
+        for step in own if self.folder.role else [f"{SHARED}/prepare.sh", *own, f"{SHARED}/finish.sh"]:
+            started = time.monotonic()
+            say(f"{step} of {name} starts")
+            given = [self.folder.values] if step.endswith("finish.sh") else []
+            done = self.ssh(f"cd /tmp/{name} && chmod +x {step} && "
+                            + shlex.join(["sudo", "env", "DEBIAN_FRONTEND=noninteractive", f"/tmp/{name}/{step}", *given]),
+                            check=False, shown=True)
+            say(f"{step} exited {done.returncode} after {time.monotonic() - started:.0f} s")
+            if done.returncode != 0:
+                raise Refused(f"bake: {step} failed; {self.builder} at {self.address} is kept for a look")
 
     def answered_after_a_reboot(self) -> None:
         port, site = self.folder.port, f"{self.folder.name}.bake.test"
@@ -239,6 +262,21 @@ class Bake:
             code = int(self.ssh(f"curl -ks -m 30 -o /dev/null -w '%{{http_code}}' -H 'Host: {site}' "
                                 f"{scheme}://127.0.0.1:{port}/", check=False).stdout or 0)
         say(f"the site answers {code} on port {port} after a reboot")
+
+    def reset(self) -> None:
+        started = time.monotonic()
+        asked = self.root(ASKED_ONCE.read_text(encoding="utf-8"))
+        try:
+            values = json.loads(asked.stdout)["values"] if asked.stdout or asked.returncode else None
+        except (ValueError, KeyError, TypeError):
+            values = {}
+        if values is None:
+            return
+        if asked.returncode != 0 or not values:
+            said = asked.stderr.decode(errors="replace").strip()
+            raise Refused(f"bake: reset exited {asked.returncode} with no values: {said[-400:]}; "
+                          f"{self.builder} at {self.address} is kept for a look")
+        say(f"reset prints {len(values)} values in {time.monotonic() - started:.0f} s")
 
     def passed(self, script: str, *argv: str) -> None:
         answered = self.root(script, *argv)
@@ -291,11 +329,12 @@ def on_linux(bake: Bake) -> None:
         bake.passed(role_checks(folder.role))
         return
     bake.answered_after_a_reboot()
-    judges = sorted(path.name for path in (folder.path / "range").glob("*"))
+    bake.reset()
+    judges = ["reset"] if folder.values else sorted(path.name for path in (folder.path / "range").glob("*"))
     bake.passed(SEAL.read_text(encoding="utf-8"), folder.name, folder.user, *judges)
 
 
-INSTALLERS = {"install.sh": on_linux}
+INSTALLERS = {"install.sh": on_linux, "compose.yaml": on_linux}
 
 
 def without_caches(member: tarfile.TarInfo) -> tarfile.TarInfo | None:

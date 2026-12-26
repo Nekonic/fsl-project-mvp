@@ -1,0 +1,15 @@
+[Unit]
+Description=Start the site's containers from the images the disk holds
+Requires=docker.service
+After=docker.service
+Before=cloud-final.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/site
+ExecStart=/usr/bin/docker compose up -d --pull never --no-build
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target
