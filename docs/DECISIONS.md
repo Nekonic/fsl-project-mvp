@@ -22603,3 +22603,9 @@ prints JSON: 9 files for w1. None of it is about the site.
 | `bin/bake` runs `reset` once after the reboot | A wrong `values` is told by the bake and not by the wargame's check minutes later |
 | `base` may be left out | Every site so far but w2 starts from `ubuntu-24.04` |
 | w1 and w2 keep their own `reset` | They restore data and keep the customers' passwords |
+
+Measured on 2026-12-26: a shop of `install.sh` and one `values` line was an image in 9 min and passed its check. The board of
+`compose.yaml` and one line was a published problem 283 s after the press on the staff screen; its first round started in
+9 s and the next on the same range in 35 s. w1 and w2 baked from their shorter folders passed 32 and 22 checks. Three bakes
+at once filled the one compute node's disk (99 % of the time waiting), so they run one at a time. Not checked: a Windows
+image.
