@@ -58,6 +58,7 @@ sysctl -q --system
 networkctl reload
 systemctl daemon-reload
 systemctl try-reload-or-restart ssh.service
+systemctl stop apt-daily.timer
 systemctl mask --now apt-daily.timer
 systemctl disable --now certbot.timer
 systemctl restart apt-daily-upgrade.timer
