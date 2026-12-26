@@ -22,9 +22,16 @@ def test_readme_reads_from_the_top(why):
     assert UNREAD[why].findall(prose("README.md")) == [], why
 
 
-def test_guide_example_names_nothing_before_it_exists():
+def test_guide_example_shows_what_the_folder_it_copies_holds():
     guide = (ROOT / "docs/WARGAME-GUIDE.md").read_text(encoding="utf-8")
-    assert guide.index("## 시작하기 전에") < guide.index("CREATE DATABASE shop") < guide.index("mariadb -N shop")
+    shop = {name: (ROOT / "wargames/example-shop" / name).read_text(encoding="utf-8")
+            for name in ("install.sh", "image.yaml", "site/index.php")}
+    copied, installed, judged = (guide.index(line) for line in (
+        "cp -r /opt/cr/wargames/example-shop ~/my-shop", "### 2. ", f"```yaml\n{shop['image.yaml']}```"))
+    [quoted] = re.findall(r"```php\n(.*?)\n```", guide, re.S)
+
+    assert copied < installed < judged and quoted in shop["site/index.php"]
+    assert re.findall(r"^\| `([^`]+)` \|", guide[installed:judged], re.M) == shop["install.sh"].splitlines()[2:]
 
 
 def test_readme_stays_short():

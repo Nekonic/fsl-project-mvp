@@ -1,227 +1,156 @@
 # 워게임 만들기 가이드
 
-이 문서는 웹 사이트를 OpenStack 이미지로 만들어 DBA에 워게임으로 등록하고, 그 워게임으로 문제를 공개하는 방법을 설명합니다.
-DBA(Defend & Breach Arena)는 이 저장소의 훈련장입니다. 워게임은 사이트 이미지, 공격 목표, 정상 요청, IDS 룰을 묶은 구성입니다. 문제는
-워게임에 제목, 본문, 제한 시간을 정해 학습자에게 공개하는 단위입니다.
+공격 대상이 될 웹 사이트를 준비하고, 그 사이트가 설치된 VM 이미지를 만들어 문제로 공개합니다. 저장소에 들어 있는 예제 쇼핑몰로
+처음부터 끝까지 해 본 다음, 같은 순서로 내 사이트의 문제를 만듭니다.
 
-학습자가 문제를 열면 DBA가 VM 4대(kali, waf, infra, target)를 띄우는데, 이 4대를 range라고 부릅니다. 만든 이미지는 공격받는 사이트인
-target이 됩니다.
+## 문제에 필요한 내용
 
-먼저 [시작하기 전에](#시작하기-전에)의 조건을 확인하고, [쇼핑몰 예제](#쇼핑몰-예제-따라-하기)를 순서대로 따라 합니다. 예제에 필요한
-파일은 전부 이 문서에 있습니다. 그다음 [자기 사이트로 워게임 만들기](#자기-사이트로-워게임-만들기)에서 예제 파일을 자기 사이트에 맞게
-고칩니다.
+문제를 만들 때 정할 내용은 다음과 같습니다. 예제 쇼핑몰에는 모두 적혀 있으므로 그대로 따라 하면 됩니다.
 
-## 시작하기 전에
+| 정할 내용 | 예제 쇼핑몰 | 파일 |
+|---|---|---|
+| 어떤 사이트를 공격하는가 | 상품 목록을 보여 주는 쇼핑몰 | `site/`, `site.sql` |
+| 사이트를 어떻게 설치하는가 | 웹 서버와 DB를 설치하고 사이트 파일을 복사함 | `install.sh` |
+| 무엇을 빼내면 공격 성공인가 | 회원의 비밀번호 해시 | `image.yaml` |
 
-### OpenStack
+## 예제 쇼핑몰로 문제 만들기
 
-Kolla-Ansible로 설치한 OpenStack 2025.1 이상에 다음 서비스가 있어야 합니다.
+### 1. 예제 쇼핑몰 복사하기
 
-| 서비스 | 용도 |
-|---|---|
-| Keystone | 로그인 |
-| Glance | 베이스 이미지와 만든 이미지를 보관함 |
-| Nova, Placement | 이미지를 만드는 VM과 range의 VM을 띄움 |
-| Neutron | VM의 네트워크, 보안 그룹, floating IP |
-| Heat | range 하나를 VM 4대와 네트워크로 한 번에 만들고 지움 |
-
-프로젝트에는 다음이 있어야 합니다.
-
-| 항목 | 조건 |
-|---|---|
-| 베이스 이미지 | Glance에 `ubuntu-24.04`가 `active` |
-| flavor | `dba.small`(1 vCPU, RAM 2 GB, 디스크 30 GB) |
-| 네트워크 | 인터넷에 연결된 네트워크. 이미지를 만드는 VM이 패키지를 받을 때 사용함 |
-| 남은 quota | 이미지를 만들 때 VM 1대, 만든 워게임을 DBA가 range에 띄워 점검할 때 VM 4대(모두 `dba.small`이면 4 vCPU, RAM 8 GB) |
-
-### DBA
-
-DBA가 설치되어 있고 관리자 계정으로 로그인됩니다. 설치 순서는 [README](../README.md#설치)에 있습니다. 이미지는 플랫폼 VM의 `/opt/cr`에서
-만들고, 접속하는 방법은 README의 [운영](../README.md#운영)에 있습니다.
-
-### 확인
-
-플랫폼 VM에서 실행합니다.
+플랫폼 VM은 DBA가 설치된 서버입니다. 1번부터 4번까지 이 VM에서 진행합니다. DBA를 설치할 때 쓴 ssh 키로 접속해서 예제 폴더를
+복사합니다.
 
 ```bash
-cd /opt/cr
-export OS_CLOUD=fsl-range
-ls deploy/openstack/cloud.yaml ~/.config/openstack/clouds.yaml
-uv run openstack catalog list -f value -c Name
-uv run openstack image show ubuntu-24.04 -f value -c status
-uv run openstack flavor show dba.small -f value -c name
-uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|ram'
+ssh -i <ssh 키> ubuntu@<플랫폼 VM 주소>
+cp -r /opt/cr/wargames/example-shop ~/my-shop
 ```
 
-| 명령 | 예상 출력 |
-|---|---|
-| `ls` | 파일 2개의 이름. `No such file`이 나오면 README의 설치 2번부터 4번까지를 다시 함 |
-| `catalog list` | `keystone`, `glance`, `nova`, `placement`, `neutron`, `heat`가 모두 있음 |
-| `image show` | `active` |
-| `flavor show` | `dba.small` |
-| `limits show` | `instances`에서 `instances_used`를 뺀 값이 4 이상, `total_cores`에서 `total_cores_used`를 뺀 값이 4 이상, `total_ram`에서 `total_ram_used`를 뺀 값이 8192 이상 |
+이 쇼핑몰은 `/?sort=price`처럼 주소로 정렬 기준을 받습니다. `site/index.php`가 이 값을 검사하지 않고 SQL에 붙이기 때문에, 공격자가
+`sort`에 SQL을 넣으면 회원 테이블까지 읽을 수 있습니다. 이런 취약점을 SQL 인젝션이라고 합니다.
 
-서비스, 베이스 이미지, flavor가 없으면 OpenStack 관리자에게 README의 [요구 사항](../README.md#요구-사항)과 설치 1번의 준비 작업을
-요청합니다.
-
-## 쇼핑몰 예제 따라 하기
-
-상품 목록만 있는 작은 쇼핑몰로 문제를 만듭니다. 주소의 `sort` 값이 SQL에 그대로 들어가므로, 공격자는 SQL 인젝션으로 회원의
-비밀번호 해시를 빼낼 수 있습니다. 순서를 익히려고 만든 사이트이므로 공개한 채로 두지 말고 예제가 끝나면 삭제합니다.
-
-1번부터 5번까지는 플랫폼 VM에서, 6번부터는 브라우저에서 합니다. 다 만들면 폴더는 다음과 같습니다.
-
-```text
-~/my-shop/
-├── site/
-│   └── index.php    쇼핑몰 페이지
-├── site.sql         쇼핑몰의 DB
-├── install.sh       사이트와 DB를 설치하는 스크립트
-└── image.yaml       정답 데이터를 출력하는 명령과 이미지 설정
+```php
+"SELECT id, name, price FROM items ORDER BY " . ($_GET["sort"] ?? "id")
 ```
 
-1. 폴더를 만들고 쇼핑몰 페이지인 `~/my-shop/site/index.php`를 씁니다.
+### 2. 설치 스크립트 확인하기
 
-   ```bash
-   mkdir -p ~/my-shop/site
-   nano ~/my-shop/site/index.php
-   ```
+`install.sh`에는 새로 설치한 Ubuntu에서 사이트가 열릴 때까지 필요한 명령을 적습니다. 4번에서 이미지를 만들 때 자동으로 실행되므로
+지금 실행하지 않습니다.
 
-   열린 편집기에 다음 내용을 붙여 넣고 Ctrl+O, Enter, Ctrl+X로 저장합니다. 2번부터 4번까지의 파일도 같은 방법으로 씁니다.
-
-   ```php
-   <?php
-   $db = new mysqli("localhost", "shop", "shop", "shop");
-   $rows = $db->query("SELECT id, name, price FROM items ORDER BY " . ($_GET["sort"] ?? "id"));
-   echo "<h1>Shop</h1><a href='/?sort=price'>price</a> <a href='/?sort=name'>name</a><ul>";
-   foreach ($rows as $row) echo "<li>" . htmlspecialchars($row["name"]) . " " . $row["price"] . "</li>";
-   echo "</ul>";
-   ```
-
-2. DB를 만드는 `~/my-shop/site.sql`을 씁니다. DB 이름은 `shop`이고, 상품은 `items` 테이블에, 회원은 `users` 테이블에 있습니다. `password`
-   열의 값이 비밀번호 해시입니다.
-
-   ```sql
-   CREATE DATABASE shop;
-   USE shop;
-   CREATE USER shop@localhost IDENTIFIED BY 'shop';
-   GRANT SELECT ON shop.* TO shop@localhost;
-   CREATE TABLE items (id INT PRIMARY KEY, name VARCHAR(50), price INT);
-   INSERT INTO items VALUES (1,'keyboard',30000),(2,'mouse',15000),(3,'monitor',210000);
-   CREATE TABLE users (id INT PRIMARY KEY, username VARCHAR(50), password VARCHAR(100));
-   INSERT INTO users VALUES (1,'admin','1d0d03fdc61ecd5ba23472ce93a386e321f074788cb00fb9c7e3ed0f6048a4e3');
-   INSERT INTO users VALUES (2,'user1','307074c83f487a7155039c08f00717e613546f8f0b49a4b1fb03e08dafc0db7f');
-   INSERT INTO users VALUES (3,'user2','800befb1d39b090270e00dc150fd08e7f02d4f6c84cd844493bdee60190c4bf3');
-   ```
-
-3. 설치 스크립트인 `~/my-shop/install.sh`를 씁니다. 플랫폼 VM에서 직접 실행하지 않습니다. 5번의 명령이 이미지를 만들 VM을 따로 띄우고, `my-shop`
-   폴더를 올린 뒤 폴더 안에서 `install.sh`를 root로 한 번 실행합니다.
-
-   ```bash
-   #!/bin/sh
-   set -eu
-   apt-get install -y apache2 php php-mysql mariadb-server
-   rm /var/www/html/index.html
-   cp -r site/. /var/www/html/
-   mariadb < site.sql
-   ```
-
-   웹 서버와 DB를 설치하고, Apache의 기본 페이지를 삭제하고, 1번의 페이지를 `/var/www/html/`에 복사하고, 2번의 SQL로 DB를 만듭니다.
-
-4. 판정에 쓸 데이터를 정합니다. 이 문제에서 공격자가 노리는 데이터는 회원의 비밀번호 해시입니다. 이 해시를 출력하는 명령을
-   `~/my-shop/image.yaml`에 적습니다.
-
-   ```yaml
-   values: mariadb -N shop -e "SELECT username, password FROM users"
-   ```
-
-   `values:` 뒤는 쇼핑몰이 설치된 VM에서 실행할 명령입니다. DBA는 라운드를 시작할 때마다 이 명령을 root로 실행합니다. 명령은 다음 3줄을
-   출력합니다.
-
-   ```text
-   admin   1d0d03fdc61ecd5ba23472ce93a386e321f074788cb00fb9c7e3ed0f6048a4e3
-   user1   307074c83f487a7155039c08f00717e613546f8f0b49a4b1fb03e08dafc0db7f
-   user2   800befb1d39b090270e00dc150fd08e7f02d4f6c84cd844493bdee60190c4bf3
-   ```
-
-   DBA는 이 출력을 정답으로 씁니다. 공격자가 빼낸 데이터에 이름과 해시가 1쌍이라도 있으면 결과의 공격 성공에 O가 나옵니다.
-
-   명령의 각 부분은 다음과 같습니다. DB, 테이블, 열 이름은 2번의 `site.sql`에서 정한 이름입니다.
-
-   | 명령과 인자 | 설명 |
-   |---|---|
-   | `mariadb` | 3번에서 설치한 DB의 접속 명령 |
-   | `-N` | 출력에서 열 이름을 제외함 |
-   | `shop` | 2번에서 만든 DB 이름 |
-   | `users` | 2번에서 만든 회원 테이블 |
-   | `username, password` | 첫 번째 열은 정답을 구분하는 이름(여기서는 계정 이름), 두 번째 열은 정답 값(비밀번호 해시) |
-
-5. 이미지를 만듭니다. 저장소 폴더에서 `bin/bake`를 실행하고, 인자로 1번에서 만든 폴더의 경로를 지정합니다. 10분쯤 걸립니다.
-
-   ```bash
-   cd /opt/cr
-   uv run bin/bake ~/my-shop
-   ```
-
-   출력 끝부분에서 다음 줄을 확인합니다. `3 values`는 4번 명령이 출력한 줄 수이고, `my-shop-20261226-191959`가 이미지 이름입니다.
-
-   ```text
-   reset prints 3 values in 1 s
-   all 9 checks passed
-   image my-shop-20261226-191959, id f8295600-…: pick it as the wargame's image on the staff screen
-   ```
-
-   중간에 멈추면 마지막 줄에 이유가 나옵니다. 해결 방법은 [트러블슈팅](#5-트러블슈팅)에 있습니다.
-
-6. 브라우저에서 DBA를 열고 관리자로 로그인합니다. 상단 메뉴의 **관리자**를 누르고, 워게임 목록 위의 **추가**를 누릅니다. 이름에 `쇼핑몰`을
-   적고, 이미지에서 5번에 출력된 이름을 선택하고, **만들기**를 누릅니다.
-7. DBA가 이 이미지로 range를 띄워 점검합니다. 통과하면 문제가 공개되고 그 문제가 열립니다. 통과하지 못하면 **만들기** 아래에 이유가 나오고,
-   해결 방법은 [트러블슈팅](#5-트러블슈팅)에 있습니다.
-8. 문제 화면에서 **직접 해보기**를 누릅니다. range가 준비되면 **Agent**와 **공격**을 선택하고 **시작**을 누릅니다.
-9. 왼쪽 메뉴의 **Kali**에서 다음 명령을 실행합니다. `<사이트 주소>`에는 왼쪽 메뉴의 **사이트**를 눌렀을 때 주소창에 나오는 이름을 적습니다.
-
-   ```bash
-   sqlmap -u 'https://<사이트 주소>/?sort=id' -p sort --batch --answers=crack=N -D shop -T users --dump
-   ```
-
-10. sqlmap이 출력한 `users` 표를 머리글까지 복사합니다. 왼쪽 메뉴의 **데이터 제출**에 붙여 넣고 **제출**을 누릅니다.
-11. **기권**을 눌러 라운드를 끝냅니다. 30초쯤 뒤 결과의 공격 성공에 O가 표시되는지 확인합니다. 방어 Agent가 먼저 막아서 해시를 빼내지
-    못했으면 **다시하기**를 눌러 한 번 더 합니다.
-12. 예제가 끝나면 range 화면에서 **반납**을 누릅니다. 그다음 관리자 화면의 워게임 목록에서 쇼핑몰을 열고 **삭제**를 누릅니다.
-
-## 자기 사이트로 워게임 만들기
-
-예제 폴더를 복사해서 다음 파일을 고칩니다. 이미지를 만들고 문제를 공개하는 순서는 예제와 같습니다.
-
-| 파일 | 수정 사항 |
+| 명령 | 설명 |
 |---|---|
-| `site/`, `site.sql` | 자기 사이트의 파일과 DB 덤프로 바꿈 |
-| `install.sh` | 자기 사이트의 설치 명령으로 바꿈 |
-| `image.yaml` | 자기 사이트의 DB, 테이블, 열 이름으로 바꿈 |
+| `apt-get install -y apache2 php php-mysql mariadb-server` | 웹 서버, PHP, DB를 설치함 |
+| `rm /var/www/html/index.html` | Apache 기본 페이지를 삭제함 |
+| `cp -r site/. /var/www/html/` | 쇼핑몰 파일을 웹 폴더에 복사함 |
+| `mariadb < site.sql` | DB `shop`을 만들고 상품과 회원을 넣음 |
 
-`image.yaml`의 설정은 `values`만 필수이고 나머지는 선택입니다. 생략한 설정에는 다음 예의 값이 기본값으로 적용됩니다.
+### 3. 정답 정하기
+
+DBA는 공격자가 제출한 데이터를 정답과 비교합니다. 정답은 라운드(공격과 방어 한 판)를 시작할 때마다 `image.yaml`의 명령 2개로 새로
+만듭니다.
 
 ```yaml
-base: ubuntu-24.04
-user: ubuntu
-port: 80
-flavor: dba.small
+rotate: mariadb shop -e "UPDATE users SET password = SHA2(UUID(), 256)"
 values: mariadb -N shop -e "SELECT username, password FROM users"
 ```
 
-포트가 80이 아니면 예제의 6번 단계에서 **만들기** 대신 **고급 설정**을 누르고 **사이트** 탭에 포트를 적습니다.
+| 설정 | 설명 |
+|---|---|
+| `rotate` | 회원의 비밀번호 해시를 새로 만듦. 지난 라운드에서 빼낸 해시는 다시 쓸 수 없음 |
+| `values` | 정답을 한 줄에 하나씩 출력함. 첫 번째 열은 계정, 두 번째 열은 해시 |
 
-Docker로 실행하는 사이트도 쓸 수 있습니다. `install.sh` 대신 `compose.yaml`을 두고, `values` 명령 앞에 `docker compose exec -T <서비스>`를 붙입니다. 다음은 DB
-서비스 이름이 `db`인 게시판의 `image.yaml`입니다.
+`values`는 다음과 같이 출력합니다. 공격자가 이 가운데 1개라도 빼내서 제출하면 공격 성공입니다.
+
+```text
+admin   f9882ac0109e893d6a…
+user1   adbbb1960cb55be225…
+user2   eda895cf0ff100a566…
+```
+
+### 4. 이미지 만들기
+
+다음 명령을 실행합니다. `bin/bake`가 새 Ubuntu VM에서 `install.sh`를 실행하고, 사이트가 열리면 VM을 이미지로 저장합니다. 10분쯤
+걸립니다.
+
+```bash
+cd /opt/cr
+uv run bin/bake ~/my-shop
+```
+
+새 VM에는 `ubuntu-24.04` 이미지와 `dba.small` flavor를 사용합니다. 둘 다 DBA를 설치할 때 README의 [설치](../README.md#설치) 1번에서
+만들었습니다.
+
+끝나면 마지막 줄에 이미지 이름이 나옵니다. 다음 예에서는 `my-shop-20261226-191959`입니다.
+
+```text
+image my-shop-20261226-191959, id f8295600-…: pick it as the wargame's image on the staff screen
+```
+
+### 5. 문제 공개하기
+
+1. 브라우저에서 DBA에 관리자로 로그인합니다. 상단 메뉴의 **관리자**를 누르고, 워게임 목록 위의 **추가**를 누릅니다. 워게임을 만들면
+   문제도 함께 만들어집니다.
+2. 이름에 `쇼핑몰`을 입력하고, 이미지에서 4번에서 만든 이미지를 고릅니다.
+3. **만들기**를 누릅니다. DBA가 이 이미지로 사이트를 띄워 점검합니다. 2분쯤 뒤 점검을 통과하면 문제가 공개되고, 문제 화면이 열립니다.
+
+### 6. 직접 풀어 보기
+
+직접 공격해서 문제가 풀리는지 확인합니다.
+
+1. 문제 화면에서 **직접 해보기**를 누릅니다. 대전 방식은 **Agent**, 역할은 **공격**을 고르고 **시작**을 누릅니다.
+2. sqlmap으로 회원 정보를 빼냅니다. sqlmap은 SQL 인젝션을 자동으로 찾아 DB를 읽는 도구입니다. 왼쪽 메뉴의 **Kali**를 눌러 터미널에서
+   실행합니다. `<사이트 주소>`에는 왼쪽 메뉴의 **사이트** 화면 위쪽에 나오는 주소를 `https://` 없이 넣습니다.
+
+   ```bash
+   sqlmap -u "https://<사이트 주소>/?sort=id" -p sort \
+     --batch --answers=crack=N -D shop -T users --dump
+   ```
+
+3. sqlmap이 출력한 회원 표를 `username`과 `password`가 적힌 줄부터 끝까지 복사합니다. 왼쪽 메뉴의 **데이터 제출**에 붙여 넣고 **제출**을
+   누릅니다.
+4. **기권**을 눌러 라운드를 끝냅니다. 기권해도 제출한 데이터는 판정합니다. 30초쯤 뒤 결과 화면에 공격 성공 O가 나오면 문제가 제대로
+   만들어진 것입니다.
+
+확인이 끝나면 라운드를 시작한 화면에서 **반납**을 눌러 라운드에 쓴 VM을 정리합니다. 연습용 쇼핑몰은 워게임 목록에서 열어 삭제합니다.
+
+## 내 사이트로 문제 만들기
+
+예제 폴더를 새 이름으로 복사하고 파일을 다음과 같이 수정합니다. 그다음 4번부터 같은 순서로 진행합니다.
+
+| 파일 | 수정 사항 |
+|---|---|
+| `site/`, `site.sql` | 자기 사이트의 파일과 `mysqldump --databases <DB 이름>`으로 만든 덤프로 교체함 |
+| `install.sh` | 자기 사이트를 설치하는 명령으로 수정함. 사이트가 쓰는 DB 계정도 여기서 만듦 |
+| `image.yaml` | `shop`, `users`, `username`, `password`를 자기 DB, 테이블, 열 이름으로 수정함 |
+
+Docker로 실행하는 사이트는 `install.sh` 대신 `compose.yaml`을 폴더에 넣고, `image.yaml`의 명령 앞에 `docker compose exec -T <서비스>`를
+붙입니다. 다음은 DB 서비스의 이름이 `db`인 게시판의 `image.yaml`입니다.
 
 ```yaml
+rotate: docker compose exec -T db mysql -uboard -pboard board -e "UPDATE auth_user SET password = SHA2(UUID(), 256)"
 values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT username, password FROM auth_user"
 ```
 
-`bin/bake`를 쓰지 않고 만든 이미지 파일은 `openstack image create`로 Glance에 올리고 예제의 6번 단계부터 합니다. 이미지 안에 정답을 출력하는
-`/opt/range/reset`이 있어야 합니다. 나머지 조건은 [이미지 요구 사항](#이미지-요구-사항)에 있습니다.
+사이트의 포트가 80이 아니면 `image.yaml`에 `port`를 적고, 5번에서 **만들기** 대신 **고급 설정**을 눌러 **사이트** 탭에 같은 포트를 적습니다.
+목표가 여러 개인 문제도 **고급 설정**에서 만듭니다. 나머지 설정은 [워게임 제작 단계](#워게임-제작-단계)부터 설명합니다.
+
+## 트러블슈팅
+
+| 증상 | 해결 방법 |
+|---|---|
+| `bin/bake`가 중간에 멈춤 | 마지막 줄에 이유가 나옴. 파일을 수정하고 다시 실행함 |
+| 고를 수 있는 이미지가 없음 | 4번에서 이미지를 먼저 만듦 |
+| 점검을 통과하지 못함 | **만들기** 아래에 나온 줄을 누르면 **점검** 탭에서 이유를 볼 수 있음 |
+| 클라우드 자원이 부족함 | 관리자의 range 화면에서 쓰지 않는 range를 반납하고 **만들기**를 다시 누름 |
+| 결과가 X로 나옴 | sqlmap에 회원 표가 나오지 않았으면 방어 Agent가 먼저 차단함. **다시하기**를 누르고 다시 공격함. 표가 나왔으면 `image.yaml`의 `values`를 확인함 |
+
+오류 메시지마다 원인과 해결 방법은 [5장](#5-트러블슈팅)에 있습니다.
 
 ## 워게임 제작 단계
+
+여기부터는 예제에서 쓰지 않은 설정까지 설명합니다. 워게임은 사이트 이미지, 공격 목표, 정상 요청, IDS 룰을 묶은 구성입니다. 문제는
+워게임에 제목, 본문, 제한 시간을 정해 학습자에게 공개하는 단위입니다. 학습자가 문제를 열면 DBA가 VM 4대(kali, waf, infra, target)를
+띄우고, 이 4대를 range라고 부릅니다. 만든 이미지는 공격받는 사이트인 target이 됩니다.
 
 다음 표의 순서로 만듭니다. 예시는 워게임 1(커뮤니티 게시판)과 워게임 2(동아리 웹사이트)이고, 이미지 폴더는 `wargames/w1/image/`와
 `wargames/w2/image/`입니다.
@@ -232,8 +161,6 @@ values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT user
 | [2](#2-워게임-만들기) | 워게임 만들기, 요청 테스트 | 관리자 화면의 워게임 |
 | [3](#3-점검) | 점검 | 워게임의 **점검** 탭 |
 | [4](#4-문제-만들기와-직접-해보기) | 문제 만들기, 직접 해보기, 워게임 삭제 | 워게임의 **문제** 탭, 플랫폼 VM |
-
-오류가 발생하면 [트러블슈팅](#5-트러블슈팅)을 참고합니다.
 
 플랫폼은 DBA의 서버 프로그램이고, 플랫폼 VM에서 실행됩니다. range를 만들고 라운드를 판정합니다.
 
@@ -252,6 +179,8 @@ values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT user
 | 판정 스크립트 | 정답 데이터를 출력하는 `/opt/range/reset`과 공격에 성공한 목표를 출력하는 `/opt/range/check`. 둘 중 하나는 필수이고 `bin/bake`가 설치함. 플랫폼이 root 권한으로, 표준 입력 없이(`ssh -n`) 실행함. 제한 시간 120초 |
 | 디스크 | 이미지의 `min_disk`가 target flavor의 디스크 크기 이하여야 함. `bin/bake`는 target flavor로 이미지를 만듦 |
 
+`bin/bake`를 쓰지 않고 만든 이미지 파일은 `openstack image create`로 Glance에 올립니다. 이미지 안에 판정 스크립트가 있어야 합니다.
+
 ## 1. 이미지 만들기
 
 ### 1.1 이미지 폴더 구성
@@ -263,7 +192,7 @@ values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT user
 |---|---|
 | `install.sh` | VM에 직접 설치하는 사이트의 설치 스크립트 |
 | `compose.yaml` | 컨테이너로 실행하는 사이트의 Docker Compose 파일. `install.sh`가 함께 있으면 컨테이너 이미지를 받은 뒤, 사이트를 시작하기 전에 `install.sh`를 한 번 실행함 |
-| `image.yaml` | 정답 데이터를 출력하는 명령(`values`)과 이미지 설정 |
+| `image.yaml` | 정답 데이터를 새로 만들고(`rotate`) 출력하는(`values`) 명령과 이미지 설정 |
 | `range/reset`, `range/check` | 직접 작성한 판정 스크립트([1.3](#13-판정-스크립트)) |
 | 그 밖의 파일 | `compose.yaml`이나 `install.sh`가 사용하는 설정과 소스 |
 
@@ -272,6 +201,7 @@ values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT user
 | 키 | 설명 | 기본값 |
 |---|---|---|
 | `values` | 정답 데이터를 한 줄에 하나씩 `이름 값` 형식으로 출력하는 명령. 컨테이너 사이트에서는 `compose.yaml`이 있는 폴더에서 실행함 | 없음 |
+| `rotate` | 정답 데이터를 새로 만드는 명령. 라운드를 시작할 때마다 `values`보다 먼저, 같은 폴더에서 실행함 | 없음. 정답이 모든 라운드에서 같음 |
 | `port` | 사이트의 수신 포트 | 80 |
 | `base` | 베이스 이미지의 Glance 이름 | `ubuntu-24.04` |
 | `base_url`, `base_sha256` | `base`가 Glance에 없을 때 `bin/bake`가 내려받아 올릴 파일의 주소와 SHA-256. 둘을 함께 적음 | 없음 |
@@ -279,6 +209,14 @@ values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT user
 | `flavor` | 이미지를 만드는 VM의 flavor | `cloud.yaml`의 `compute.flavors.target` |
 
 `values`가 출력하는 값은 비밀번호 해시처럼 다른 응답에 우연히 나오지 않을 만큼 길어야 합니다.
+
+비밀번호 해시를 무작위 값으로 바꾸면 그 계정으로는 사이트에 로그인할 수 없습니다. 정상 요청이 로그인에 쓰는 계정은
+`rotate`와 `values`의 SQL에서 모두 제외합니다. `values`에만 남겨 두면 지난 라운드에서 빼낸 해시가 다음 라운드에서도 정답이 됩니다.
+
+```yaml
+rotate: mariadb shop -e "UPDATE users SET password = SHA2(UUID(), 256) WHERE username NOT IN ('jiwoo', 'minseo')"
+values: mariadb -N shop -e "SELECT username, password FROM users WHERE username NOT IN ('jiwoo', 'minseo')"
+```
 
 DB 덤프처럼 저장소에 올릴 수 없는 파일은 `bin/bake` 명령의 끝에 경로를 적습니다([1.4](#14-binbake)). VM에서는 `install.sh`와 같은
 폴더에 같은 이름으로 복사됩니다.
@@ -322,12 +260,14 @@ reset은 사이트 종류에 따라 다르게 동작합니다.
 
 | 사이트 | 라운드를 시작할 때 |
 |---|---|
-| 컨테이너 | 컨테이너와 데이터를 이미지를 만든 시점의 상태로 복원하고 값을 출력함 |
-| VM에 직접 설치 | 값만 출력함. 공격자가 변경한 데이터는 range를 반납할 때까지 남음 |
+| 컨테이너 | 컨테이너와 데이터를 이미지를 만든 시점의 상태로 복원함. DB가 응답하면 `rotate`를 실행하고 `values`의 값을 출력함 |
+| VM에 직접 설치 | `rotate`를 실행하고 `values`의 값을 출력함. 공격자가 변경한 다른 데이터는 range를 반납할 때까지 남음 |
+
+두 명령은 종료 코드가 0이 될 때까지 1초마다 다시 실행합니다. 복원, `rotate`, `values`를 합해 110초 안에 끝나야 합니다.
 
 다음 경우에는 판정 스크립트를 직접 작성해 `range/`에 둡니다.
 
-- 라운드마다 정답 데이터를 바꿔야 하는 경우. `values`가 출력하는 값은 모든 라운드에서 같습니다.
+- 사이트의 프로그램으로 비밀번호를 바꿔야 하는 등 명령 하나로 정답 데이터를 새로 만들 수 없는 경우
 - 데이터 유출이 아니라 데이터 변조 여부로 판정하는 경우
 - VM에 직접 설치한 사이트의 데이터를 라운드마다 복원해야 하는 경우
 
@@ -380,8 +320,9 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 2. 폴더와 추가 파일을 업로드하고 사이트를 설치합니다([1.2](#12-installsh)).
 3. VM을 재부팅하고 사이트가 `port`에서 응답할 때까지 최대 600초 기다립니다. 응답 코드가 200~499이면 다음 단계로 진행합니다. 이때
    `/etc/slot.env`의 사이트 이름은 `<폴더 이름>.bake.test`입니다.
-4. reset을 한 번 실행해 값이 출력되는지 확인합니다. `reset prints 25 values in 1 s`처럼 값의 개수와 실행 시간이 출력됩니다. 컨테이너
-   사이트는 이때 초기 상태를 저장합니다.
+4. reset을 2번 실행해 값이 출력되는지 확인합니다. `reset prints 25 values in 1 s`처럼 값의 개수와 실행 시간이 출력됩니다. 컨테이너
+   사이트는 첫 번째 실행에서 초기 상태를 저장하고, 두 번째 실행에서 그 상태로 복원합니다. 두 번 모두 같은 값이 나오면
+   `every value is the same after a second reset`으로 시작하는 줄이 출력됩니다.
 5. ssh 호스트 키, machine id, 공개 키, 셸 기록, 로그, 업로드한 파일을 삭제하고 cloud-init을 초기화합니다.
 6. 5번의 삭제 결과와 판정 스크립트의 소유자(root), 권한(700)을 확인합니다.
 7. VM을 종료하고 이미지로 저장한 뒤 VM을 삭제합니다.
@@ -815,6 +756,8 @@ sudo docker exec -u cr cr-platform ls /data/probes
 | `did not become ACTIVE in 3 attempts` | 인스턴스 quota 부족, compute 노드의 자원 부족 | 함께 출력된 OpenStack 오류 메시지를 확인해 수정 |
 | `did not become ACTIVE`와 `No valid host` | VM을 생성할 호스트의 자원 부족 | 관리자 화면의 range에서 사용하지 않는 range를 반납하거나 워게임 화면에서 대기 range 개수를 0으로 바꾼 뒤 다시 실행 |
 | `gave no ssh in 900 s` | `image.yaml`의 `user`가 베이스 이미지의 계정과 다름, VM 부팅 실패 | `openstack console log show bake-<이미지 이름>`으로 부팅 로그 확인 |
+| `reset exited 1 with no values` | `image.yaml`의 `rotate`나 `values` 명령이 실패함 | 함께 출력된 오류 메시지를 확인해 명령을 수정 |
+| `every value is the same after a second reset` | `image.yaml`에 `rotate`가 없거나 `rotate`가 `values`의 값을 바꾸지 않음. 이미지는 만들어짐 | 라운드마다 값을 바꾸려면 `rotate`를 추가하거나 수정하고 이미지를 다시 만듦 |
 | `is queued, not active` 또는 `is not in Glance` | Glance 저장소의 여유 공간 부족 | 사용하지 않는 이미지를 삭제하고 다시 실행 |
 
 ### 5.2 요청 테스트 오류

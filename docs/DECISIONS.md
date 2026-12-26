@@ -22747,3 +22747,14 @@ entry's row "The values stay the same from round to round".
 | `rotate` with no `values` is refused | A folder with its own `range/reset` makes its new values there |
 
 The example shop's two commands were run on MariaDB 11: 3 new hashes each time. No image was baked with `rotate` yet.
+
+## 2026-12-27 — The guide opens with one practice shop that is copied, not typed (user-orders #297)
+
+The user on the page 「DBA 문제 만드는 법」 wanted it simple and explained, not a dump of code. The guide's part above the
+detailed description now has the same steps and the same words.
+
+| Choice | Reason |
+|---|---|
+| `cp -r /opt/cr/wargames/example-shop ~/my-shop` in place of four files to type | The platform VM holds the repository. `test_reader_documents.py` holds every command and setting the guide shows against the folder's own files |
+| The tables of OpenStack's services, flavors and quota are gone, and one line names the image and the flavor `bin/bake` uses | Whoever reads the guide has an installed platform, whose install made them (README 설치 1번) |
+| The detailed part starts at 「워게임 제작 단계」 and says that an account kept out of `rotate` is kept out of `values` too | Its hash would stay, and last round's loot would be an answer again |

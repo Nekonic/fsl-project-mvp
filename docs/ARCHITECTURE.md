@@ -1533,8 +1533,8 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
 
 ## 워게임 추가
 
-빈 프로젝트에서 학습자가 문제를 풀게 되기까지의 순서는 [WARGAME-GUIDE.md](WARGAME-GUIDE.md)에 있습니다. 가이드는 target
-이미지 굽기, 워게임 화면에서 만들기와 요청 테스트, 점검, 문제 만들기, 트러블슈팅 순서입니다. 아래는 그 화면이 부르는 API와 문서
+빈 프로젝트에서 학습자가 문제를 풀게 되기까지의 순서는 [WARGAME-GUIDE.md](WARGAME-GUIDE.md)에 있습니다. 가이드는 예제
+쇼핑몰(`wargames/example-shop`)로 문제 하나를 만들어 본 뒤 이미지, 워게임 화면, 점검, 문제의 설정을 차례로 설명합니다. 아래는 그 화면이 부르는 API와 문서
 형식이고, 화면 없이 워게임을 넣을 때 씁니다.
 
 예제 앱(`apps/<앱>/`)의 컨테이너 이미지는 `.github/workflows/images.yml`이 GHCR에 올리고, target 이미지를 구울 때만
