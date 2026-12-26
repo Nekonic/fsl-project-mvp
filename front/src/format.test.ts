@@ -13,7 +13,7 @@ describe("what a person reads", () => {
     expect(t("home.held_range.ended", { count: 1111 })).toContain("1,111");
   });
 
-  it.each([["정상 고객", "으로"], ["방어", "로"], ["서울", "로"], ["공격 Agent", "로"], ["w3", "으로"], ["w2", "로"]])("is %s with the particle %s", (word, particle) => {
+  it.each([["정상 트래픽", "으로"], ["방어", "로"], ["서울", "로"], ["공격 Agent", "로"], ["w3", "으로"], ["w2", "로"]])("is %s with the particle %s", (word, particle) => {
     expect(ro(word)).toBe(particle);
   });
 

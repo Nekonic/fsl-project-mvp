@@ -18,7 +18,7 @@ const CHECK = "POST /api/staff/wargames/w3/check/";
 const PROGRESS = "GET /api/staff/wargames/w3/check/";
 const IMAGES = [{ id: "img-wiki", name: "wiki-20261224-101500", min_disk: 20, size: 1 }, { id: "img-shop", name: "shop-20261223-101500", min_disk: 20, size: 1 }];
 const DOCUMENT = { image: "img-wiki", judge_files: ["reset"], objectives: [{ key: "any-value", name: "사이트 서버의 데이터", judge: "values_any", min_matched: 1 }] };
-const TEXTS = { lead: "", about: "사이트의 코드는 고칠 수 없습니다. 정상 고객은 라운드 내내 사이트를 이용합니다." };
+const TEXTS = { lead: "", about: "사이트의 코드는 고칠 수 없습니다. 라운드 내내 정상 트래픽도 들어옵니다." };
 const PROBLEM = { id: 40, wargame: "w3", side: "defence", title: "Wiki", summary: "", body: "", published: true, revision: 1, updated: SAVED };
 
 type Run = { state: string; allocation: number | null; started: string; finished: string | null; lines: object[] };
@@ -105,7 +105,7 @@ describe("a new wargame", () => {
     fireEvent.click(root.querySelector(".pick-actions .btn-primary")!);
     expect(at()).toBe(QUICK);
     await vi.waitFor(() => expect(image(root).options).toHaveLength(3));
-    expect(main(root).textContent).toBe(["이름", "이미지", "없음", ...IMAGES.map((one) => one.name), "만들기", "직접 설정"].join(""));
+    expect(main(root).textContent).toBe(["이름", "이미지", "없음", ...IMAGES.map((one) => one.name), "만들기", "고급 설정"].join(""));
     expect(main(root).querySelectorAll("input, select")).toHaveLength(2);
     fireEvent.click(main(root).querySelector("a")!);
     expect(at()).toBe("/staff/wargames/new");
@@ -122,7 +122,7 @@ describe("a new wargame", () => {
     expect(written()).toEqual([[CREATE, { wargame: { name: "Wiki", ...TEXTS }, document: DOCUMENT }], [CHECK]]);
     await filled(root, "img-wiki");
     expect([name(root).value, ...locked(root)]).toEqual(["Wiki", true, true]);
-    expect(shown(root)).toEqual(["만들기", expect.stringMatching(MAKING), "직접 설정"]);
+    expect(shown(root)).toEqual(["만들기", expect.stringMatching(MAKING), "고급 설정"]);
     await vi.waitFor(() => expect(root.querySelector(".pick-row[aria-current] .pick-sub")?.textContent).toBe("버전 1 점검 중"));
   });
 
@@ -136,7 +136,7 @@ describe("a new wargame", () => {
     type(name(root), "Wiki");
     await choose(root, "img-wiki");
     press(root, t("staff.quick.make"));
-    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", "점검 중 00:00", "직접 설정"]));
+    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", "점검 중 00:00", "고급 설정"]));
     await vi.waitFor(() => expect(sent.called).toContain(CHECK));
     act(() => { vi.setSystemTime(Date.now() + 9_000); });
     await vi.waitFor(() => expect(shown(root)[1]).toMatch(/^점검 중 00:(09|1\d)$/), { timeout: 3000 });
@@ -159,7 +159,7 @@ describe("a new wargame", () => {
     expect(at()).not.toBe(QUICK);
   });
 
-  it("is asked about before its typed fields are left, and 직접 설정 takes them along with no question", async () => {
+  it("is asked about before its typed fields are left, and 고급 설정 takes them along with no question", async () => {
     world({ run: null, problems: [PROBLEM] });
     const asked = answering();
     const root = open(QUICK);
@@ -215,7 +215,7 @@ describe("a wargame that is being made", () => {
     const { reads } = world({ run: running() });
     const root = open(W3);
     await filled(root, "img-wiki");
-    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", "점검 중 01:23", "직접 설정"]));
+    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", "점검 중 01:23", "고급 설정"]));
     expect(locked(root)).toEqual([true, true]);
     await vi.waitFor(() => expect(FakeEventSource.liveAt(allocationStream(9))).toBeDefined());
     const before = reads();
@@ -263,11 +263,11 @@ describe("a wargame that could not be made", () => {
     const { held, written } = world({ run: failed(NO_PAGES), checkState: "failed", document });
     const root = open(W3);
     await filled(root, "img-wiki");
-    expect(shown(root)).toEqual(["만들기", "직접 설정", "삭제", t("staff.quick.failed.pages_collected")]);
+    expect(shown(root)).toEqual(["만들기", "고급 설정", "삭제", t("staff.quick.failed.pages_collected")]);
     held.revision = 7;
     await choose(root, "img-shop");
     press(root, t("staff.quick.make"));
-    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", expect.stringMatching(MAKING), "직접 설정"]));
+    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", expect.stringMatching(MAKING), "고급 설정"]));
     expect(written()).toEqual([[SAVE, { wargame: { name: "Wiki", ...TEXTS }, document: { ...document, image: "img-shop" }, base_revision: 7 }], [CHECK]]);
     expect(at()).toBe(W3);
   });
@@ -281,7 +281,7 @@ describe("a wargame that could not be made", () => {
     await vi.waitFor(() => expect(written()).toEqual([[CHECK]]));
   });
 
-  it("is asked about before a changed field is left, and 직접 설정 opens the tabs with what was typed", async () => {
+  it("is asked about before a changed field is left, and 고급 설정 opens the tabs with what was typed", async () => {
     const { written } = world({ run: failed(NO_PAGES), checkState: "failed" });
     const asked = answering();
     const root = open(W3);

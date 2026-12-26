@@ -200,6 +200,14 @@ def test_two_agents_at_one_address_are_limited_each_by_its_own_token(browse):
     assert browse("/api/me/").status == 200
 
 
+@pytest.mark.parametrize("path", ["/api/problems/", "/api/wargames/"])
+def test_a_visitor_that_makes_up_a_session_each_time_is_limited_by_its_address_on_the_main_page_s_lists(browse, path):
+    flooded = [browse(path, session=f"made-up-{one}").status for one in range(200)]
+
+    assert flooded[:40] == [200] * 40 and 429 in flooded
+    assert browse(path, X_Forwarded_For=next(learners)).status == 200
+
+
 @pytest.mark.parametrize("path,view", [
     ("/api/rounds/7/events/stream/", "RoundEventStream"), ("/api/allocations/7/stream/", "AllocationStream"),
     ("/api/staff/range/stream/", "StaffRangeStream"), ("/api/rounds/stream/", "RoundsStream"),

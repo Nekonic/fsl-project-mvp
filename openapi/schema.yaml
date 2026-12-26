@@ -497,6 +497,7 @@ paths:
       - catalog
       security:
       - cr_session: []
+      - {}
       responses:
         '200':
           content:
@@ -504,7 +505,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/LearnerProblemSummary'
+                  $ref: '#/components/schemas/LearnerProblemSummaryOrVisitor'
           description: ''
         default:
           description: refused
@@ -2784,6 +2785,7 @@ paths:
       - catalog
       security:
       - cr_session: []
+      - {}
       responses:
         '200':
           content:
@@ -2791,7 +2793,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/LearnerWargame'
+                  $ref: '#/components/schemas/LearnerWargameOrVisitor'
           description: ''
         default:
           description: refused
@@ -3967,6 +3969,10 @@ components:
       - time_limit_s
       - title
       - wargame
+    LearnerProblemSummaryOrVisitor:
+      oneOf:
+      - $ref: '#/components/schemas/LearnerProblemSummary'
+      - $ref: '#/components/schemas/VisitorProblem'
     LearnerWargame:
       type: object
       properties:
@@ -3976,9 +3982,9 @@ components:
           type: string
         lead:
           type: string
-        about:
-          type: string
         host:
+          type: string
+        about:
           type: string
         customers:
           type: boolean
@@ -3989,6 +3995,10 @@ components:
       - id
       - lead
       - name
+    LearnerWargameOrVisitor:
+      oneOf:
+      - $ref: '#/components/schemas/LearnerWargame'
+      - $ref: '#/components/schemas/VisitorWargame'
     LootRequest:
       type: object
       properties:
@@ -6069,6 +6079,35 @@ components:
       - sha
       - source
       - version
+    VisitorProblem:
+      type: object
+      properties:
+        id:
+          type: integer
+        wargame:
+          type: string
+        title:
+          type: string
+      required:
+      - id
+      - title
+      - wargame
+    VisitorWargame:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        lead:
+          type: string
+        host:
+          type: string
+      required:
+      - host
+      - id
+      - lead
+      - name
     WafFile:
       type: object
       properties:

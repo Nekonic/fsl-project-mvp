@@ -23,7 +23,7 @@ def listed(desk):
             if account["username"] != "admin"]
 
 
-def test_a_stranger_reaches_only_the_sign_in_and_a_learner_no_staff_route(learner):
+def test_a_stranger_reaches_only_the_sign_in_and_the_main_page_s_lists_and_a_learner_no_staff_route(learner):
     as_learner, found = APIClient(), rounds.opened(rounds.problem())
     as_learner.force_authenticate(learner)
     given = {"round_id": found.pk, "allocation_id": found.allocation_id, "side": "attack", "wargame_id": "w1",
@@ -39,7 +39,8 @@ def test_a_stranger_reaches_only_the_sign_in_and_a_learner_no_staff_route(learne
             refused(answer, 401, "not_signed_in")
         if "staff" in operation["tags"]:
             refused(as_learner.generic(method, path), 403, "not_staff")
-    assert reached == {"auth_csrf", "auth_login", "auth_logout", "auth_signup", "auth_signup_settings"}
+    assert reached == {"auth_csrf", "auth_login", "auth_logout", "auth_signup", "auth_signup_settings", "problems",
+                       "wargames"}
 
 
 def test_a_disabled_account_loses_its_session_at_once_until_staff_approve_it_again(as_staff, make_user, learner):

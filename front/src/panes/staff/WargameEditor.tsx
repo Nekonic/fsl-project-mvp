@@ -238,9 +238,7 @@ export function WargameEditor({ wargameId, typed, said: arrivedWith = null, onSa
         )}
         {stale && (
           <EditorStrip tone="danger" title={t("staff.wargame.stale")}
-            action={<Button small onClick={readAgain}>{t("common.reload")}</Button>}>
-            <Text>{t("staff.stale_now", { revision: String(stale.param("current_revision") ?? "") })}</Text>
-          </EditorStrip>
+            action={<Button small onClick={readAgain}>{t("common.reload")}</Button>} />
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
         {deleteText && <EditorStrip tone="danger" title={deleteText} />}
@@ -316,7 +314,7 @@ export function WargameEditor({ wargameId, typed, said: arrivedWith = null, onSa
 
             <TabPanel shown={tab === "missions"} label={tabLabel("missions")}>
               <FormGrid>
-                <MissionsEditor missions={doc.missions} errors={errors} label="staff.wargame.missions" at="document.missions"
+                <MissionsEditor missions={doc.missions} errors={errors} titled={false} at="document.missions"
                   onMissions={(missions) => changeDocument({ missions })} />
               </FormGrid>
             </TabPanel>

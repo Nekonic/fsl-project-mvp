@@ -112,7 +112,9 @@ positive rate against real users.
 **The platform API authenticates the caller and checks the seat.** Every
 `/api/` endpoint needs a signed-in Django session or, for a bot, a player
 token (`Authorization: Bearer`, shown once when the round is created and
-stored only as a hash). The terminals, `/kibana/` and `/site/` ask the
+stored only as a hash). Besides sign-in and sign-up, two reads answer anyone,
+for the main page: `GET /api/problems/` (id, wargame and title of the published
+problems) and `GET /api/wargames/` (id, name, lead and host of their wargames). The terminals, `/kibana/` and `/site/` ask the
 platform through nginx's `auth_request`. The first start makes `admin` with
 the password `123456`, and nothing makes anyone change it, so the password
 stops nobody who knows the default. Sign-up is refused with

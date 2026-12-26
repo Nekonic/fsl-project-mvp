@@ -4,11 +4,11 @@ DBA(Defend & Breach Arena)는 동아리 서버를 맡기 전에 웹 공격을 �
 띄우고, 한쪽은 공격하고 다른 쪽은 방어합니다. 상대는 다른 부원이거나 AI Agent입니다. 공격과 방어 한 판을 라운드라고 부릅니다.
 
 방어하는 사람은 Kibana에서 로그를 보고, 터미널에서 WAF(nginx, ModSecurity, OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을
-막습니다. 사이트에는 정상 고객, 검색엔진 크롤러, 스캐너의 요청도 계속 들어옵니다. 정상 고객의 요청을 막으면 실수가 1회 올라가고 WAF
+막습니다. 사이트에는 일반 사용자, 검색엔진 크롤러, 스캐너처럼 보내는 정상 트래픽도 계속 들어옵니다. 정상 트래픽을 막으면 실수가 1회 올라가고 WAF
 설정이 고치기 전으로 돌아갑니다. 실수가 3회가 되면 방어 실패로 라운드가 끝납니다.
 
-공격하는 사람은 Kali 터미널에서 사이트를 공격합니다. 무엇을 탈취해야 하는지는 문제마다 정해져 있습니다. 예를 들면 회원 계정이나 게시판
-관리자 권한입니다. 라운드가 끝나면 결과 화면에 목표별 공격 성공 여부가 O와 X로, 성공한 시각과 함께 나옵니다.
+공격하는 사람은 Kali 터미널에서 사이트를 공격합니다. 공격 목표는 문제마다 정해져 있습니다. 예를 들면 회원 계정이나 게시판
+관리자 권한입니다. 라운드가 끝나면 결과 화면에 목표별 공격 성공 여부가 O와 X로, 성공 시각과 함께 나옵니다.
 
 ![방어 콘솔에서 라운드 로그를 Kibana로 보는 화면](docs/images/defence-console.png)
 
@@ -41,7 +41,7 @@ range라고 부릅니다.
 |---|---|
 | kali | 공격하는 사람이 쓰는 Kali Linux |
 | waf | 사이트 앞에서 공격 요청을 막는 웹 방화벽. nginx, ModSecurity, OWASP CRS |
-| infra | range의 라우터. IDS인 Suricata와, 정상 고객처럼 요청을 보내는 프로그램을 실행함 |
+| infra | range의 라우터. IDS인 Suricata와, 정상 트래픽을 보내는 프로그램을 실행함 |
 | target | 공격받는 웹 사이트 |
 
 미리 만들어 둔 range가 있으면 2초쯤 뒤에 열리고, 없으면 그 시점에 만들어서 1분쯤 걸립니다. 미리 만들어 둘 range의 수는 관리자 화면에서
@@ -184,8 +184,8 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 1. 관리자가 문제를 만들어 공개합니다. 관리자 메뉴의 워게임 화면에서 w1을 열고
    [워게임 만들기 가이드의 4장](docs/WARGAME-GUIDE.md#4-문제-만들기와-직접-해보기)을 따라 합니다.
 2. 부원이 `/signup`에서 가입하면 관리자가 관리자 메뉴의 계정 화면에서 승인합니다. 관리자가 직접 계정을 추가할 수도 있습니다.
-3. 메인 화면에서 문제를 고르고 **range 열기**를 누릅니다.
-4. 대전 방식과 역할(공격, 방어)을 고르고 시작합니다. 1:1은 상대가 메인 화면에서 참여해야 시작할 수 있습니다.
+3. 메인 화면에서 문제의 **1:1**, **Agent**, **Sandbox** 중 할 방식의 **range 열기**를 누릅니다.
+4. 역할(공격, 방어)을 고르고 시작합니다. 1:1은 상대가 메인 화면에서 참여해야 시작할 수 있습니다.
 5. 방어하는 사람은 왼쪽 메뉴에서 **Kibana**, **WAF**, **IDS**를 엽니다. WAF와 IDS는 터미널입니다. 다음 파일을 고친 뒤 문법을 검사하고
    적용합니다.
 
@@ -194,7 +194,7 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    | WAF | `/etc/nginx/modsecurity/crs/crs-setup.conf` | `sudo nginx -t` | `sudo nginx -s reload` |
    | IDS | `/var/lib/suricata/rules/local.rules` | `sudo suricata -T` | `sudo suricatasc -c reload-rules` |
 
-6. 공격하는 사람은 왼쪽 메뉴의 **Kali**에서 공격합니다. 빼낸 계정이 담긴 sqlmap 표나 CSV, 또는 플래그를 **탈취 데이터** 화면에 붙여 넣고
+6. 공격하는 사람은 왼쪽 메뉴의 **Kali**에서 공격합니다. 빼낸 계정이 담긴 sqlmap 표나 CSV, 또는 플래그를 **데이터 제출** 화면에 붙여 넣고
    **제출**을 누릅니다.
 7. 라운드가 끝나면 결과 화면이 열립니다. 지난 결과는 **내 기록** 메뉴에서 다시 봅니다.
 
@@ -331,7 +331,7 @@ VM을 새로 만들고 복사해 둔 마지막 백업을 넣습니다. 마지막
 | [docs/OPENSTACK.md](docs/OPENSTACK.md) | OpenStack 설정, 이미지, 포트, HTTPS |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 설계와 코드 구조 |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 테스트와 화면 개발 |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 그 밖의 문제 해결 |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 트러블슈팅 사례 |
 | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | 테스트가 흉내 내는 공격 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 규칙과 결정 기록 |
 | [docs/STATE.md](docs/STATE.md) | 배포 기록 |

@@ -186,9 +186,7 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
 
         {stale && (
           <EditorStrip tone="danger" title={errorText(stale)}
-            action={<Button small onClick={readAgain}>{t("common.reload")}</Button>}>
-            <Text>{t("staff.stale_now", { revision: String(stale.param("current_revision") ?? "") })}</Text>
-          </EditorStrip>
+            action={<Button small onClick={readAgain}>{t("common.reload")}</Button>} />
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
         {outcome instanceof ApiError && <EditorStrip tone="danger" title={errorText(outcome)} />}

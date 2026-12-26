@@ -95,13 +95,13 @@ export function App() {
   }, [readingAhead?.route, place.path]);
 
   const access = found?.route.access ?? "member";
-  const refused = !session.loading && access !== "public" && (!session.me || (access === "staff" && !session.me.is_staff));
+  const refused = !session.loading && ((access === "member" && !session.me) || (access === "staff" && !session.me?.is_staff));
   const mustChange = !session.loading && Boolean(session.me?.must_change_password) && place.path !== to.password();
   const holdsUnsaved = () => refused && !session.me && wouldAsk(to.login());
   const held = holdsUnsaved();
   useEffect(() => {
     if (!found) navigate(to.home(), true);
-    else if (mustChange) navigate(to.password(), true);
+    else if (mustChange) navigate(to.password(place.search.get("next")), true);
     else if (refused && !holdsUnsaved()) navigate(session.me ? to.home() : to.login(location.pathname + location.search + location.hash), true);
   }, [found, refused, mustChange]);
 

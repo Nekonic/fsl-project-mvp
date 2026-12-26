@@ -108,7 +108,7 @@ describe("a stored wargame", () => {
     const { root } = await opened();
     expect([...root.querySelectorAll(".editor-card > .fields > .editor-section .field-label")].map((label) => label.textContent)).toEqual(["이름", "설명"]);
     const head = () => [...root.querySelectorAll(".editor-head button")].map((one) => one.textContent);
-    expect([head(), fold(root).open, fold(root).querySelector("summary")!.textContent, fold(root).querySelectorAll(".tab").length]).toEqual([["삭제", "저장"], false, "직접 설정", 6]);
+    expect([head(), fold(root).open, fold(root).querySelector("summary")!.textContent, fold(root).querySelectorAll(".tab").length]).toEqual([["삭제", "저장"], false, "고급 설정", 6]);
     await unfold(root);
     expect(head()).toEqual(["내보내기", "삭제", "저장"]);
   });
@@ -251,7 +251,7 @@ describe("a save of a wargame", () => {
     vi.stubGlobal("confirm", () => true);
     type(name, "Edited");
     press(root, t("staff.save"));
-    await waitFor(() => expect(root.textContent).toContain(`${t("staff.wargame.stale")}${t("staff.stale_now", { revision: "5" })}`));
+    await waitFor(() => expect(root.textContent).toContain(t("staff.wargame.stale")));
     const read = served.answers["GET "]!;
     served.answers["GET "] = () => refusal(503, "unavailable");
     press(root, t("common.reload"));
@@ -283,7 +283,7 @@ describe("a save of a wargame", () => {
   });
 });
 
-describe("보내 보기", () => {
+describe("테스트", () => {
   const RANGE_STREAM = allocationStream(READY.allocation);
   const BUILDING_WORDS = t("staff.wargame.range.building", { elapsed: "" }).trim();
   const rangeCalls = (served: { calls: Array<{ call: string }> }) => served.calls.map(({ call }) => call).filter((call) => call.includes("range/") && !call.startsWith("GET"));
@@ -512,9 +512,9 @@ describe("the check of a wargame", () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 
-  it("with no attack request says beside 공격으로 목표 탈취 that it was not tried, in place of a count", async () => {
+  it("with no attack request says beside 목표별 공격 성공 that it was not tried, in place of a count", async () => {
     const { root } = await opened({}, { check: { ...CHECK, lines: [{ code: "objective_lost", subject: "all", passed: true, detail: "", note: "not_tried", params: {} }] } });
-    await waitFor(() => expect(root.querySelector(".check-group summary")?.textContent).toBe("공격으로 목표 탈취공격 요청이 없어 시도하지 않음"));
+    await waitFor(() => expect(root.querySelector(".check-group summary")?.textContent).toBe("목표별 공격 성공공격 요청이 없어 시도하지 않음"));
   });
 });
 

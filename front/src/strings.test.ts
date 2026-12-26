@@ -87,7 +87,7 @@ describe("a refusal of the API", () => {
     ["the most it may be", { code: "max_length", params: { max: 200 } }, "200"],
     ["the values allowed", { code: "unknown_wargame", params: { choices: ["w1", "w2"] } }, "w1, w2"],
     ["the time a sign-in block ends, in Seoul", { code: "sign_in_blocked", params: { until: "2026-11-28T06:49:00.123456+00:00", retry_after: 600 } }, "15:49"],
-    ["the screen's word with the particle it takes", { code: "text_screen_word", params: { word: "정상 사용자", screen: "정상 고객" } }, "정상 고객으로"],
+    ["the screen's word with the particle it takes", { code: "text_screen_word", params: { word: "정상 사용자", screen: "정상 트래픽" } }, "정상 트래픽으로"],
   ])("is told with %s", (_what, error, said) => {
     expect(errorLine({ path: "", ...error })).toContain(said);
   });

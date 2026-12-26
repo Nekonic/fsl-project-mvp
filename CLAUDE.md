@@ -57,6 +57,10 @@ earlier ruling is a trade-off with its reason, not a filter. Use
 practitioners' words, quote a primary source for a term, and name a version by
 its tag, never by a commit SHA.
 
+Before work is called done: what a change took away is told to the user; the
+product needs nothing of our own setup (cr-dev, `~/.cache/fsl-work`); a
+document with steps was carried out by an agent that had only it (2026-12-27).
+
 The hooks in `.githooks/` and `.claude/hooks/` each refuse one narrow thing
 and say why; `docs/DECISIONS.md` "Process" lists them.
 
@@ -78,7 +82,7 @@ written through the staff API; the two example wargames are export documents
 
 ## The score
 
-For each objective the result shows one fact, 탈취: O when the attacker took
+For each objective the result shows one fact, 공격 성공: O when the attacker took
 it, with the time the data left, and X when not, with no points and no sum. It
 is decided by the target's own judge files, never by the platform's belief
 about an attack; a WAF that stops the attack before it takes the objective

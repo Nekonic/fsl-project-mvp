@@ -1,5 +1,6 @@
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from rest_framework import status
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -15,16 +16,29 @@ def stored(problem) -> dict:
     return serializers.StoredDocument(service.document(problem)).data
 
 
+def signed_in_or_visitor(signed_in, visitor):
+    return PolymorphicProxySerializer(component_name=f"{signed_in.__name__}OrVisitor", serializers=[signed_in, visitor],
+                                      resource_type_field_name=None, many=True)
+
+
 class Problems(APIView):
-    @extend_schema(tags=CATALOG, responses=serializers.LearnerProblemSummary(many=True), operation_id="problems")
+    permission_classes = [AllowAny]
+
+    @extend_schema(tags=CATALOG, operation_id="problems",
+                   responses=signed_in_or_visitor(serializers.LearnerProblemSummary, serializers.VisitorProblem))
     def get(self, request):
-        return Response(serializers.LearnerProblemSummary(service.published(), many=True).data)
+        shown = serializers.LearnerProblemSummary if request.user.is_authenticated else serializers.VisitorProblem
+        return Response(shown(service.published(), many=True).data)
 
 
 class LearnerWargames(APIView):
-    @extend_schema(tags=CATALOG, responses=serializers.LearnerWargame(many=True), operation_id="wargames")
+    permission_classes = [AllowAny]
+
+    @extend_schema(tags=CATALOG, operation_id="wargames",
+                   responses=signed_in_or_visitor(serializers.LearnerWargame, serializers.VisitorWargame))
     def get(self, request):
-        return Response(serializers.LearnerWargame(service.wargames_shown_to(request.user), many=True).data)
+        shown = serializers.LearnerWargame if request.user.is_authenticated else serializers.VisitorWargame
+        return Response(shown(service.wargames_shown_to(request.user), many=True).data)
 
 
 class OneProblem(APIView):

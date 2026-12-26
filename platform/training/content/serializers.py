@@ -185,19 +185,25 @@ class StoredWargame(StaffWargame):
     document = serializers.DictField(allow_null=True)
 
 
-class LearnerWargame(serializers.Serializer):
+class VisitorWargame(serializers.Serializer):
     id = serializers.CharField()
     name = serializers.CharField()
     lead = serializers.CharField()
-    about = serializers.CharField()
     host = serializers.CharField()
+
+
+class LearnerWargame(VisitorWargame):
+    about = serializers.CharField()
     customers = serializers.BooleanField()
 
 
-class LearnerProblemSummary(serializers.Serializer):
+class VisitorProblem(serializers.Serializer):
     id = serializers.IntegerField()
     wargame = serializers.CharField(source="wargame_id")
     title = serializers.CharField()
+
+
+class LearnerProblemSummary(VisitorProblem):
     summary = serializers.CharField()
     bot_steps = serializers.SerializerMethodField()
     time_limit_s = serializers.IntegerField(source="setup.time_limit_s", allow_null=True)

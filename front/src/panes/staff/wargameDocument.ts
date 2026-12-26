@@ -377,7 +377,7 @@ function textsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String) : [];
 }
 
-export const CHECK_GROUPS = ["site", "prepare", "benign_answered", "attack_alerted", "objective_lost"] as const;
+export const CHECK_GROUPS = ["prepare", "site", "benign_answered", "attack_alerted", "objective_lost"] as const;
 export type CheckGroup = (typeof CHECK_GROUPS)[number];
 
 export function checkGroupOf(line: CheckLine): CheckGroup {

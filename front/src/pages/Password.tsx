@@ -1,17 +1,18 @@
 import { useEffect, useState } from "preact/hooks";
 import { useRowAction, useSession } from "../api/hooks";
-import { to } from "../links";
 import type { PageProps } from "../routes";
-import { navigate } from "../router";
+import { navigate, usePlace } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { fieldErrors, formErrors, t } from "../strings";
 import { Button, Card, CardTitle, Field, Form, FormErrorLines, Input, Notice, PageBody, PasswordInput, Stack } from "../ui";
+import { safeNext } from "./Login";
 
 const PASSWORD_FIELDS = ["current_password", "new_password"];
 export const CHANGED_SHOWN_MS = 1_500;
 
 export function Password(_props: PageProps) {
   const session = useSession();
+  const after = safeNext(usePlace().search.get("next"));
   const change = useRowAction<"own", "post", "/api/auth/password/">("post", "/api/auth/password/");
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -19,9 +20,9 @@ export function Password(_props: PageProps) {
   const [forced] = useState(Boolean(session.me?.must_change_password));
   useEffect(() => {
     if (!changed) return undefined;
-    const home = setTimeout(() => navigate(to.home(), true), CHANGED_SHOWN_MS);
-    return () => clearTimeout(home);
-  }, [changed]);
+    const leaving = setTimeout(() => navigate(after, true), CHANGED_SHOWN_MS);
+    return () => clearTimeout(leaving);
+  }, [changed, after]);
 
   const submit = async () => {
     const said = await change.run("own", { body: { current_password: current, new_password: next } });

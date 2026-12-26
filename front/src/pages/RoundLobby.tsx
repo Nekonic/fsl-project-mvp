@@ -467,6 +467,7 @@ export function RoundLobby({ params }: PageProps) {
   rememberAllocation(allocation.data);
   for (const line of allocation.data?.rounds ?? []) rememberRoundLine({ ...line, allocation: allocationId, operated: true });
   const problems = useResource("/api/problems/", {});
+  const listed = problems.data?.filter((one): one is Problem => "bot_steps" in one);
   const steps = useResource("/api/bot-steps/", {});
   const search = usePlace().search;
   const lastRound = latestRound(allocation.data?.rounds ?? []);
@@ -482,9 +483,9 @@ export function RoundLobby({ params }: PageProps) {
     if (!askKnown || inAddress || !askedMatchup) return;
     setSearch({ matchup: askedMatchup, problem: asked ? String(asked) : null });
   }, [askKnown, askedMatchup, asked, inAddress]);
-  const draftAsked = staff && asked !== null && problems.data !== undefined && !problems.data.some((one) => one.id === asked);
+  const draftAsked = staff && asked !== null && listed !== undefined && !listed.some((one) => one.id === asked);
   const draftRead = useResource("/api/problems/{problem_id}/", draftAsked && asked !== null ? { params: { problem_id: asked } } : null);
-  const offeredProblems = !draftAsked ? problems.data : draftRead.data ? [...(problems.data ?? []), draftRead.data] : draftRead.error ? problems.data : undefined;
+  const offeredProblems = !draftAsked ? listed : draftRead.data ? [...(listed ?? []), draftRead.data] : draftRead.error ? listed : undefined;
   const fitting = (offeredProblems ?? []).filter((one) => one.wargame === allocation.data?.wargame);
   const problem = fitting.find((one) => one.id === asked) ?? (liveLine || fitting.length !== 1 ? undefined : fitting[0]);
   const matchup = liveLine ? askedMatchup : problem ? askedMatchup ?? FIRST_MATCHUP : null;
