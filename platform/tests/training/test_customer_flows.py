@@ -90,7 +90,7 @@ class Visited(BaseHTTPRequestHandler):
     def do_GET(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         self.server.sent.append({"asked": (self.command, self.path), "headers": dict(self.headers), "body": body,
-                                 "ip": self.client_address[0]})
+                                 "ip": self.client_address[0], "at": time.monotonic()})
         self.server.under_way += 1
         self.server.held.wait(30)
         status, head, page = self.server.answers.pop(0) if self.server.answers else (200, "", b"")
@@ -305,6 +305,40 @@ def test_the_program_keeps_the_rate_and_records_every_request_it_sent_from_its_u
         ("board-normal-post", "kr", "GET", "/posts/7/", 200)}
     assert first.user == "u01" and set(next(iter(kept.values()))) == {
         "marker", "action", "step", "user", "origin", "source_ip", "method", "path", "status", "sent_at", "elapsed_ms"}
+
+
+def test_requests_come_one_at_a_time_from_the_first_and_after_flows_that_waited_for_one_user(tmp_path):
+    page = {"step": "request", "method": "GET", "path": "/posts/7/"}
+    flows = [{"user": 0, "action": "a", "steps": [page] * length} for length in (4, 1, 1, 1, 1, 4, 1, 1)]
+    with Site() as site, program(tmp_path, {**reading(site, 5.0), "flows": flows}):
+        until(lambda: len(site.sent) > 30, "31 requests")
+
+    came = [one["at"] for one in site.sent]
+    assert min(later - earlier for earlier, later in zip(came, came[1:])) > 0.1
+    assert 4 < (len(came) - 1) / (came[-1] - came[0]) < 6
+
+
+@pytest.mark.parametrize("answer", [
+    (200, "Content-Encoding: gzip\r\n", b"no gzip"), (200, "Transfer-Encoding: chunked\r\n", b"ff\r\ncut"),
+    (302, "Location: http://[bad\r\n", b"")], ids=["body not gzip", "body cut short", "location of no url"])
+def test_an_answer_the_program_cannot_read_is_recorded_with_the_status_it_came_with(tmp_path, answer):
+    with Site([answer]) as site, program(tmp_path, reading(site, 5.0)):
+        until(lambda: len(records_in(tmp_path)) > 2, "3 records")
+
+    first, *others = records_in(tmp_path)
+    assert first["marker"] == site.sent[0]["headers"]["X-Request-ID"] and first["status"] == answer[0]
+    assert {one["status"] for one in others} == {200}
+
+
+@pytest.mark.parametrize("location, path", [
+    ("next?x=1", "/posts/next?x=1"), ("?x=1", "/posts/7?x=1"), ("/next", "/next"),
+    ("https://elsewhere.example/next?x=1", "/next?x=1"), ("https://elsewhere.example", "/")])
+def test_a_redirect_is_followed_on_the_site_as_a_browser_reads_its_location(tmp_path, location, path):
+    page = {"step": "request", "method": "GET", "path": "/posts/7"}
+
+    _, landed = performed(tmp_path, HOSTS["w1"], JIWOO, [page], (302, f"Location: {location}\r\n", b""))
+
+    assert landed["asked"] == ("GET", path)
 
 
 def test_a_site_that_stalls_meets_no_more_than_the_burst_and_a_stop_records_what_it_still_answers(tmp_path):

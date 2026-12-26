@@ -5,11 +5,13 @@ from http.cookiejar import DefaultCookiePolicy
 from itertools import cycle
 from pathlib import Path
 from threading import Lock
-from urllib.parse import urlsplit
+from time import monotonic, sleep
+from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 
-from locust import User, constant_throughput, events, task
+from locust import User, events, task
 from locust.clients import HttpSession
+from requests import RequestException
 from urllib3 import PoolManager
 
 PLAN = json.loads(Path("plan.json").read_text())
@@ -19,6 +21,13 @@ SITE = f"https://{PLAN['host']}"
 ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
 
 
+def read(response, **_):
+    try:
+        response.content
+    except RequestException:
+        response._content = b""
+
+
 class VirtualUser(HttpSession):
     def __init__(self, user):
         pool = PoolManager(source_address=(user["bind"], 0))
@@ -26,6 +35,7 @@ class VirtualUser(HttpSession):
         self.user_id, self.origin, self.source_ip = user["id"], user["origin"], user["bind"]
         self.browser = user["kind"] == "person"
         self.turn = Lock()
+        self.hooks["response"].append(read)
         self.headers.update({
             "Host": user.get("host") or PLAN["host"],
             "User-Agent": user["agent"],
@@ -36,6 +46,9 @@ class VirtualUser(HttpSession):
         })
         if not self.browser:
             self.cookies.set_policy(DefaultCookiePolicy(allowed_domains=[]))
+
+    def get_redirect_target(self, resp):
+        return None
 
     def take(self, action, step):
         headers = {**step.get("headers", {}), "X-Request-ID": str(uuid4())}
@@ -57,27 +70,36 @@ FLOWS = cycle(PLAN["flows"])
 
 
 class NormalTraffic(User):
-    wait_time = constant_throughput(PLAN["rate"] / AT_ONCE)
+    due = 0.0
+
+    def wait_time(self):
+        now = monotonic()
+        NormalTraffic.due = max(NormalTraffic.due, now) + 1 / PLAN["rate"]
+        return NormalTraffic.due - now
 
     @task
-    def flow(self):
-        flow = next(FLOWS)
-        user, found = VIRTUAL_USERS[flow["user"]], {}
-        with user.turn:
-            for number, step in enumerate(flow["steps"]):
-                if number:
-                    self.wait()
-                response = user.take(flow["action"], filled(step, found))
-                if "pattern" in step:
-                    match = re.search(step["pattern"], page(response))
-                    if match is None:
-                        return
-                    found = {"nonce": match[1], **match.groupdict("")}
-                elif response.is_redirect:
-                    self.wait()
-                    to = urlsplit(response.headers["Location"])
-                    user.take(flow["action"], {"step": "redirect", "method": "GET",
-                                               "path": (to.path or "/") + (f"?{to.query}" if to.query else "")})
+    def flows(self):
+        for flow in FLOWS:
+            user = VIRTUAL_USERS[flow["user"]]
+            with user.turn:
+                self.perform(user, flow["action"], flow["steps"])
+            sleep(0)
+
+    def perform(self, user, action, steps):
+        found = {}
+        for step in steps:
+            self.wait()
+            response = user.take(action, filled(step, found))
+            if "pattern" in step:
+                match = re.search(step["pattern"], page(response))
+                if match is None:
+                    return
+                found = {"nonce": match[1], **match.groupdict("")}
+            elif response.is_redirect:
+                self.wait()
+                to = urlsplit(urljoin(response.request.path_url, response.headers["Location"]))
+                user.take(action, {"step": "redirect", "method": "GET",
+                                   "path": (to.path or "/") + (f"?{to.query}" if to.query else "")})
 
 
 def filled(step, found):

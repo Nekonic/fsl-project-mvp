@@ -22690,7 +22690,8 @@ The user: "로그인 없이도 이제 메인화면은 볼 수 있도록 해놔�
 
 The user, before the judges' session of 2026-12-29: "직접 만든 Python 프로그램이 HTTPS 요청을 보낸다고? 야이거 나 개털릴꺼같은데
 오픈소스 뭐 대체할만한거 없냐?". `deploy/roles/infra/customers.py` (291 lines) had its own threads, pacing, HTTP client and cookie
-store. Locust 2.48.0 (https://locust.io, MIT) has all four, and `locustfile.py` (102 lines) holds only what the plan says to request.
+store. Locust 2.48.0 (https://locust.io, MIT) has all four, and `locustfile.py` (124 lines) holds what the plan says to request and the one
+interval the senders share.
 
 | Tool | Why it was taken or not |
 |---|---|
@@ -22701,7 +22702,10 @@ store. Locust 2.48.0 (https://locust.io, MIT) has all four, and `locustfile.py` 
 
 | Choice | Reason |
 |---|---|
-| A Locust user is a sender, not one virtual user: `2 + int(2 × rate)` of them take the plan's flows in order and play the virtual user each flow names | `constant_throughput` then holds the whole site at the plan's rate, and a site that stalls and comes back meets no more requests at once than the burst a learner's `limit_req` must allow. With 18 users of their own, nine of them behind one Korean address could arrive together |
+| A Locust user is a sender, not one virtual user: `2 + int(2 × rate)` of them take the plan's flows in order and play the virtual user each flow names | A site that stalls has no more requests waiting on it than the burst a learner's `limit_req` must allow. With 18 users of their own, nine of them behind one Korean address could arrive together |
+| `wait_time` is one interval all senders share, taken before every request, and not Locust's `constant_throughput` | `limit_req` counts arrivals. `constant_throughput` paces each sender alone and counts the time a sender waited for its virtual user's turn as run time, so the senders queued behind one login sent together: 7 requests within 0.5 s, 3 of them over the 90 r/m, burst 4 floor |
+| A flow ends with `sleep(0)` | It hands the virtual user's turn to the sender that waits for it. Without it the same sender takes the turn again at once and the flows leave the plan's order |
+| The `response` hook reads the body, and python-requests is told of no redirect target | Locust reports status 0 for a body that is cut short or does not decompress, and an unreadable `Location` raised before the record was written. The record now keeps the status the site sent. The program follows a redirect itself, resolved against the page it asked for |
 | A new plan restarts the unit; SIGHUP is gone | The platform writes a plan only when a round starts, and reads the records from their first byte then. A program still running at that moment belongs to an earlier round whose stop failed, so its records file goes with it |
 | `-u` and `-r` are set from the plan in Locust's `init` event, not by a `LoadTestShape` | Locust 2.48.0 run headless with a shape installs its SIGTERM handler only after the shape ends, so a stop would cut the requests under way and leave them unrecorded (read in `locust/main.py`) |
 | `REQUESTS_CA_BUNDLE=/etc/ssl/certs`, the folder | python-requests reads certifi's list, which lacks the platform's CA. The bundle file is read whole for every connection (about 55 ms of CPU each), and a copy loaded at the start would miss the CA a rebuilt platform hands out during a round |
@@ -22717,6 +22721,17 @@ Measured in an Ubuntu 24.04 container on one CPU, 62 s for each of w1 and w2, pl
 | Memory (RSS) | 24 MB | 56 MB |
 | CPU over the minute | 0.6 s | 1.9 s |
 | Start to first request | 1.2 s | 1.0 s |
+
+The spacing was measured apart, on the development host over HTTPS for 90 s each, with the w1 plan (900 s, seed 54, from flow 100) in
+which three senders wait behind one login. A request is refused by nginx's `limit_req` arithmetic at 90 r/m, burst 4, applied to the
+site's log:
+
+| | Before | Locust, `constant_throughput` | Locust, one shared interval |
+|---|---|---|---|
+| Shortest and longest gap between two requests | 0.99 s, 1.06 s | 0.00 s, 4.00 s | 0.99 s, 1.07 s |
+| Most requests within 0.5 s | 1 | 7 | 1 |
+| Refused with one key per address | 0 | 2 | 0 |
+| Refused with one key for the site | 0 | 3 | 0 |
 
 Headless Locust opens no port, but it still imports Flask. The virtual environment is 74 MB on disk. A bake downloads 37 wheels (11 MB)
 from PyPI and `python3-venv` from the Ubuntu mirror, and the infra image has to be baked again before a range runs this.

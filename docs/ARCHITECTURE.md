@@ -1344,10 +1344,12 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
   /32로 붙이고 사이트 이름을 라우터 주소(`ROUTER`)로 `/etc/hosts`에 적음. 가상 사용자도 edge의 HTTPS로 들어가고 시스템 CA
   저장소로 인증서를 검증함. 그 저장소에는 플랫폼이 사이트 인증서를 서명한 CA가 들어 있음.
   - 정상 트래픽은 오픈소스 부하 테스트 도구 Locust(https://locust.io, MIT)가 웹 화면 없이(`--headless`) 보냄. 동시에 보내는
-    수, 요청 간격, HTTP 요청과 쿠키, 통계는 Locust가 맡음. `locustfile.py`는 플랫폼이 쓴 `plan.json`에서 다음 요청을 꺼내
+    수, HTTP 요청과 쿠키, 통계는 Locust가 맡음. `locustfile.py`는 플랫폼이 쓴 `plan.json`에서 다음 요청을 꺼내
     그 가상 사용자의 주소와 헤더로 보내고, 요청마다 `records.jsonl`에 한 줄을 적음.
-  - Locust의 user 수는 `2 + 초당 요청 수 × 2`(최대 64)이고 이들이 계획의 가상 사용자를 번갈아 맡음. 그래서 사이트가 멈췄다
-    풀려도 한꺼번에 들어가는 요청이 `limit_req` 하한의 burst(`domain.traffic.customer_workers`)를 넘지 않음.
+  - 요청 간격은 모든 Locust user가 함께 쓰는 `wait_time` 하나로 정함. 사이트에 보내는 요청은 앞 요청과 `1 / 초당 요청 수`초
+    떨어지며, 같은 가상 사용자의 차례를 기다리던 요청도 이 간격을 지킴.
+  - Locust의 user 수는 `2 + 초당 요청 수 × 2`(최대 64)이고 이들이 계획의 가상 사용자를 번갈아 맡음. 그래서 사이트가 멈춰도
+    응답을 기다리는 요청이 `limit_req` 하한의 burst(`domain.traffic.customer_workers`)를 넘지 않음.
   - 유닛의 `REQUESTS_CA_BUNDLE=/etc/ssl/certs`가 시스템 CA 저장소를 쓰게 함. 파일이 아니라 폴더를 적어서, 라운드 중에
     플랫폼이 새 CA를 넣으면 다음 요청부터 그 CA로 검증함.
   - 이미지를 구울 때 `/usr/local/lib/locust`의 가상 환경에 `locust.txt`의 버전과 해시로 설치함. 이 파일은 `uv.lock`에서 뽑음:
