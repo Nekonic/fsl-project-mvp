@@ -81,15 +81,15 @@ describe("the main page of a visitor", () => {
     FakeEventSource.opened = [];
     const visitor = await open("/", false);
     expect(visitor.container.querySelector("main")!.innerHTML).toBe(seen);
-    expect([...document.querySelectorAll(".tile-title")].map((title) => title.textContent)).toEqual(["Problem 3", "Problem 4"]);
+    expect([...document.querySelectorAll(".tile-title")].map((title) => title.textContent)).toEqual(["Problem 3", "Problem 3", "Problem 3", "Problem 4", "Problem 4", "Problem 4"]);
     expect(topLinks()).toEqual([[t("page.login"), "/login"], [t("page.signup"), "/signup"]]);
     expect([...called].sort()).toEqual(["GET /api/problems/", "GET /api/wargames/"]);
     expect(FakeEventSource.opened).toEqual([]);
   });
 
   it.each([
-    ["the tile", () => screen.getByText("Problem 4").closest(".tile")!],
-    ["its button", () => within(screen.getByText("Problem 4").closest<HTMLElement>(".tile")!).getByText(t("home.open_range"))],
+    ["the tile", () => screen.getAllByText("Problem 4")[0]!.closest(".tile")!],
+    ["its button", () => within(screen.getAllByText("Problem 4")[0]!.closest<HTMLElement>(".tile")!).getByText(t("home.open_range"))],
   ])("asks to sign in on a click on %s, and comes back to that problem with no range opened", async (_name, target) => {
     const scrolled: Array<string | null | undefined> = [];
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function scroll(this: HTMLElement) {
@@ -115,7 +115,7 @@ describe("the main page of a visitor", () => {
     await open("/");
     expect(location.pathname + location.search).toBe("/");
     expect(topLinks().map(([label]) => label)).toEqual([t("page.login"), t("page.signup")]);
-    expect(screen.getByText("Problem 3")).toBeTruthy();
+    expect(screen.getAllByText("Problem 3")).toHaveLength(3);
     const asked = called.length;
     await settle();
     expect(called).toHaveLength(asked);

@@ -8,6 +8,8 @@ export interface TileLook {
 }
 
 export const problemTileLook: TileLook = { icon: "swords", tone: "red" };
+export const pvpTileLook: TileLook = { icon: "flag", tone: "red" };
+export const agentTileLook: TileLook = { icon: "shield", tone: "blue" };
 
 const PHASE_WORD_TONE: Record<string, TextTone | undefined> = { running: "ok", ended: undefined };
 

@@ -22685,3 +22685,11 @@ The user: "로그인 없이도 이제 메인화면은 볼 수 있도록 해놔�
 | Every other read stays closed, and the page does not ask for one | Rounds, ranges and records name accounts, and a 401 would show in a visitor's browser console. The exception is a browser whose session has expired: it still asks `/api/me/` and shows that one 401 |
 | A press on a problem signs in and comes back to `/?problem=<id>`, which scrolls to that problem, also when the sign-in first asks for a new password | Opening a range from an address would let any link build one |
 | A session that ends on the main page leaves the visitor's page there | It was sent to the sign-in page before. Every other page still is |
+
+## 2026-12-27 — A problem stands on the home page as three cards: 1:1, Agent and Sandbox (user-orders #302)
+
+On 2026-12-26 (「One problem a wargame, and the learner picks how to play it」) the three cards of a site became one with one
+button, and the way to play moved to the page after the range opens. The user had asked just before "그 화면에 pvp, 공격, 방어 버튼
+하나로 묶을 생각이야 지금?" and named three, "1:1, Agent, Sandbox 이렇게". On 2026-12-27: "내가 버튼 줄이지 말라 했는데 왜 3개에서 1개
+된거냐?" The problem stays one ("문제는 하나야 하나"); its three ways to play are three cards, in the look they had before
+2026-12-26. A card opens the range with its way chosen, and the page after it can still change it.

@@ -4,6 +4,7 @@ import { api, ApiError, openAllocation, type Schemas } from "../api/client";
 import { useAction, useResource, useSession, type Resource } from "../api/hooks";
 import { watchRounds } from "../api/watch";
 import { to } from "../links";
+import type { Matchup } from "../matchups";
 import type { PageProps } from "../routes";
 import { navigate, usePlace } from "../router";
 import { ro } from "../format";
@@ -11,7 +12,7 @@ import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
   Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
-  Tile, Tiles, phaseWordTone, problemTileLook, type Column,
+  Tile, Tiles, agentTileLook, phaseWordTone, problemTileLook, pvpTileLook, type Column, type TileLook,
 } from "../ui";
 import { useSecondsWhile } from "../elapsed";
 import { NOT_FREE_YET, onceFree } from "../onceFree";
@@ -174,6 +175,7 @@ const OPENING_SHOWN_AFTER_S = 2;
 interface OpenRefusal {
   wargame: string;
   problem: Problem;
+  matchup: Matchup;
   error: ApiError;
 }
 
@@ -186,9 +188,19 @@ function ReturnFirst({ range, onReturn }: { range: HeldRange | undefined; onRetu
   );
 }
 
+const WAYS_TO_PLAY: Array<{ matchup: Matchup; label: string; look: TileLook }> = [
+  { matchup: "pvp", label: tFor("matchup", "pvp"), look: pvpTileLook },
+  { matchup: "def_vs_bot", label: t("lobby.player.bot"), look: agentTileLook },
+  { matchup: "sandbox", label: tFor("matchup", "sandbox"), look: problemTileLook },
+];
+
+function openingKey(problem: Problem, matchup: Matchup): string {
+  return `${problem.id}.${matchup}`;
+}
+
 interface ProblemGroupsProps {
   catalogue: Catalogue;
-  onOpen: (problem: Problem) => void;
+  onOpen: (problem: Problem, matchup: Matchup) => void;
   opening?: string | null;
   under?: (wargame: string) => ComponentChildren;
   settled?: boolean;
@@ -205,12 +217,15 @@ function ProblemGroups({ catalogue, onOpen, opening = null, under, settled = tru
               tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
             <Group>
               <Tiles>
-                {group.rounds.map((problem) => (
-                  <Tile key={problem.id} icon={problemTileLook.icon} tone={problemTileLook.tone} title={problem.title} asked={settled && problem.id === asked}
-                    onOpen={opening === null ? () => onOpen(problem) : undefined}
-                    action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
-                      onClick={() => onOpen(problem)}>{t("home.open_range")}</Button>} />
-                ))}
+                {group.rounds.flatMap((problem) => WAYS_TO_PLAY.map(({ matchup, label, look }, nth) => {
+                  const key = openingKey(problem, matchup);
+                  return (
+                    <Tile key={key} icon={look.icon} tone={look.tone} label={label} title={problem.title} asked={settled && nth === 0 && problem.id === asked}
+                      onOpen={opening === null ? () => onOpen(problem, matchup) : undefined}
+                      action={<Button tone="primary" small busy={opening === key} disabled={opening !== null && opening !== key}
+                        onClick={() => onOpen(problem, matchup)}>{t("home.open_range")}</Button>} />
+                  );
+                }))}
               </Tiles>
               {under?.(group.wargame)}
             </Group>
@@ -230,12 +245,12 @@ function LearnerProblems({ catalogue, held, settled }: { catalogue: Catalogue; h
   const waitedFor = useSecondsWhile(under !== null);
   const [refused, setRefused] = useState<OpenRefusal | undefined>(undefined);
   const holding = heldRangeOf(refused?.error);
-  const openRange = async (problem: Problem, returned?: number) => {
+  const openRange = async (problem: Problem, matchup: Matchup, returned?: number) => {
     if (rangeOpening !== null) return;
     const stop = new AbortController();
     const { wargame } = problem;
-    const mine: RangeOpening = { key: String(problem.id), wargame, stop };
-    const pressed = { problem: problem.id };
+    const mine: RangeOpening = { key: openingKey(problem, matchup), wargame, stop };
+    const pressed = { problem: problem.id, matchup };
     setRangeOpening(mine);
     setRefused(undefined);
     try {
@@ -249,14 +264,14 @@ function LearnerProblems({ catalogue, held, settled }: { catalogue: Catalogue; h
         navigate(to.allocation(made, pressed));
         return;
       }
-      setRefused({ wargame, problem, error: failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]) });
+      setRefused({ wargame, problem, matchup, error: failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]) });
     } finally {
       if (currentOpening()?.stop === stop) setRangeOpening(null);
     }
   };
 
   return (
-    <ProblemGroups catalogue={catalogue} settled={settled} opening={opening} onOpen={(problem) => void openRange(problem)} under={(wargame) => (
+    <ProblemGroups catalogue={catalogue} settled={settled} opening={opening} onOpen={(problem, matchup) => void openRange(problem, matchup)} under={(wargame) => (
       <>
         {under?.wargame === wargame && (under.waiting || waitedFor >= OPENING_SHOWN_AFTER_S) && (
           <InView when={under.key}><Loading>{t(under.waiting ? "home.range_wait" : "home.range_opening", { seconds: waitedFor })}</Loading></InView>
@@ -264,7 +279,7 @@ function LearnerProblems({ catalogue, held, settled }: { catalogue: Catalogue; h
         {refused?.wargame === wargame && (
           <InView when={refused}>
             {holding !== null
-              ? <ReturnFirst range={held.find((range) => range.allocation === holding)} onReturn={() => void openRange(refused.problem, holding)} />
+              ? <ReturnFirst range={held.find((range) => range.allocation === holding)} onReturn={() => void openRange(refused.problem, refused.matchup, holding)} />
               : <ErrorNotice error={refused.error} />}
           </InView>
         )}
