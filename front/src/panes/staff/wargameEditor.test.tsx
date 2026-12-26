@@ -283,7 +283,7 @@ describe("a save of a wargame", () => {
   });
 });
 
-describe("보내 보기", () => {
+describe("테스트", () => {
   const RANGE_STREAM = allocationStream(READY.allocation);
   const BUILDING_WORDS = t("staff.wargame.range.building", { elapsed: "" }).trim();
   const rangeCalls = (served: { calls: Array<{ call: string }> }) => served.calls.map(({ call }) => call).filter((call) => call.includes("range/") && !call.startsWith("GET"));

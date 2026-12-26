@@ -1,6 +1,6 @@
 {
   "kibana.refused.title": "Kibana 화면을 열 수 없습니다",
-  "kibana.refused.space": "내 라운드의 Kibana가 아니거나 접속이 닫혔습니다. range가 반납되거나 새 라운드가 시작되면 Kibana 접속을 닫습니다.",
+  "kibana.refused.space": "내 라운드의 Kibana가 아니거나 접속이 종료되었습니다. range가 반납되거나 새 라운드가 시작되면 Kibana 접속을 종료합니다.",
   "kibana.refused.call": "Kibana에서는 Discover로 내 라운드의 로그 검색만 됩니다.",
   "kibana.refused.home": "메인 화면으로",
   "kibana.unanswered": "Kibana가 응답하지 않습니다. 잠시 후 다시 검색하세요.",

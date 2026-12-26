@@ -61,7 +61,7 @@ describe("the records", () => {
     render(<Records params={{}} />);
     await screen.findByText("5");
     expect(column(t("col.result"))).toEqual([
-      t("round.forfeit"), t("end_reason.time_limit"), "관리자 admin 님이 중간에 끝냄", "red-one 님이 중간에 끝냄", t("end_reason.forfeit_attack"), t("records.incomplete"),
+      t("round.forfeit"), t("end_reason.time_limit"), "관리자 admin 님이 중도 종료함", "red-one 님이 중도 종료함", t("end_reason.forfeit_attack"), t("records.incomplete"),
     ]);
   });
 

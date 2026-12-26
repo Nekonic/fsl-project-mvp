@@ -68,7 +68,7 @@
 | range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 4개(kali, waf, infra, target)와 LAN 4개로 된 Heat stack `cr-slot-N` 하나 |
 | slot | `cr-slot-N`의 N. range를 다시 만들어도 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호를 씀 |
 | pool | 누르기 전에 워게임별로 켜 두는 range. 수는 워게임 행의 `ready_ranges`(관리자 화면 `/staff`의 "대기 range", 기본 1개, 0도 됨). 있으면 할당을 열 때 여기서 먼저 줌 |
-| 할당(`Allocation`) | 운영자에게 range 하나를 내준 기록. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
+| 할당(`Allocation`) | 운영자에게 range 하나를 내준 기록. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(요청 테스트의 작성용 range). 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 관리자 |
 | 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 동아리 웹사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
 | 워게임 문서 | 한 버전의 JSON 문서. `image`, `port`, `judge_files`, `ids_rules`, `objectives`, `benign_requests`, `attack_requests`, `missions`. 검사는 `domain/wargames.py`. 내보내기 형식은 `{"wargame": {이름, 한 줄 소개, 설명}, "document": {…}}`이고 예제가 `wargames/w1/wargame.json`, `wargames/w2/wargame.json`. |
@@ -77,7 +77,7 @@
 | 라운드(`Round`) | 용도가 `round`인 할당 위에서 도는 한 판. 단계는 `created → starting → running → ended` |
 | 플레이어(`Player`) | 라운드의 공격 쪽이나 방어 쪽을 맡은 사람(`human`)이나 Agent(`bot`). Agent 플레이어는 플레이어 토큰을 가짐 |
 | 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 공격 Agent가 공격, `atk_vs_bot`은 사람이 공격하고 방어 Agent가 방어, `sandbox`는 한 사람이 공격과 방어를 모두 맡음 |
-| 케이스 | 워게임 문서의 공격 요청(`attack_requests`, 노리는 목표를 `objectives`에 적음)이나 정상 요청(`benign_requests`). 라운드는 시작 때 고정한 버전의 요청을 씀 |
+| 케이스 | 워게임 문서의 공격 요청(`attack_requests`, 탈취 목표를 `objectives`에 적음)이나 정상 요청(`benign_requests`). 라운드는 시작 때 고정한 버전의 요청을 씀 |
 | 자유 행동 | 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 목표에 묶음. 결과 화면에는 따로 보여 줌 |
 | 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨. 고객 주소도 덮어 되돌리는 버전은 소진하지 않음 |
 | 마커 | 요청의 `X-Request-ID` 값. API로 보낸 요청과 케이스에는 플랫폼이 붙임. 알림과 행동을 이 값으로 맞춤. 누구나 이 헤더를 붙일 수 있으므로 알림의 출발지가 그 행동을 보낸 주소일 때만 맞춤(`correlate._sent_from`) |
@@ -184,7 +184,7 @@ range에 방어로 들어간 사람은 range 화면을 열 수 없으므로, 라
   남고, 다른 문제, 워게임, 화면으로 갈 때는 물어봄(`staff.unsaved`, `router.ts`의 `useLeaveGuard`). 직접 해보기, 워게임 삭제,
   로그아웃은 요청을 보내기 전에 먼저 물어봄(`askToLeave`). 저장하는 동안에는 칸을 고칠 수 없음(`Fields`).
 - 문제 편집기는 연 워게임의 문제를 고침. WAF와 IDS 설정은 문제에 값이 없으면 워게임 목록의 `ids_rules`를 읽기 전용으로
-  보이고, 고치기를 누르면 `CodeEditor`와 `FilePane`으로 고침. 기본값 복원은 `start_posture`를 `null`로 되돌림. 공개는
+  보이고, 수정을 누르면 `CodeEditor`와 `FilePane`으로 고침. 기본값 복원은 `start_posture`를 `null`로 되돌림. 공개는
   지금 쓴 내용을 `published: true`로 한 번에 저장함.
 - 비공개 문제는 워게임에 통과한 버전이 없어도 저장됨. `published: true`는 `problem.wargame`에 `wargame_not_checked`로
   거절되고, 화면이 워게임 이름과 점검 탭 링크를 보여 줌.
@@ -351,7 +351,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
     content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
                catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  checks.py(점검: 자기 range를 띄워 기준마다 줄을 남기고 probes를 남김)
-               trials.py(보내 보기: 워게임마다 작성용 range 하나, 요청 하나를 보내 응답, 표식으로 찾은 알림, 털린 목표를 돌려줌)
+               trials.py(요청 테스트: 워게임마다 작성용 range 하나, 요청 하나를 보내 응답, 표식으로 찾은 알림, 탈취된 목표를 돌려줌)
                scratch.py(관리자 계정과 Agent만 플레이한 워게임을 라운드와 기록까지 통째로 지움. manage.py remove_scratch_wargame)
                관리자 문제와 워게임 API, 학습자 읽기 API
                bot_catalog.py(steps.yaml Agent 난이도 3개 읽기)
@@ -435,7 +435,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                        WargameList(워게임과 그 문제 목록)  WargameEditor(이름, 설명 칸과 "직접 설정"으로 접어 둔 워게임 문서의 탭, 점검)
                        QuickWargame(이름과 이미지 칸, 만들기, 직접 설정, 걸린 시간, 통과하지 못한 점검 줄. 새 워게임과, 이 화면으로 만들어 아직 통과한 적 없는 워게임)  ImageField(이미지 고르기)
                        wargamePlace.ts(주소에서 워게임, 탭, 문제 읽기)  ReadyRanges(대기 range 개수)
-                       WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
+                       WargameRequests(정상 요청, 공격 요청, 요청 테스트 응답)  wargameRange.ts(작성용 range와 점검 읽기)
                        CheckPanel(점검의 실행 버튼과 결과: 묶음 5개 중 줄이 있는 묶음, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초)
@@ -672,7 +672,7 @@ sequenceDiagram
 - 상대가 변경을 알려 주지 않아 주기적으로 묻는 곳은 다음 4곳임.
   - Heat가 stack을 다 세우기 전의 상태 읽기: 5초마다.
   - Heat의 stack 지우기 기다림: 3초마다 300초까지, 그 뒤 다시 묻는 간격마다. Heat는 이 프로젝트에 아무 신호도 보내지 않음.
-  - 관리자의 워게임 점검과 보내 보기가 요청 하나를 보낸 뒤 그 알림을 Elasticsearch에서 찾는 읽기: 1초마다 최대
+  - 관리자의 워게임 점검과 요청 테스트가 요청 하나를 보낸 뒤 그 알림을 Elasticsearch에서 찾는 읽기: 1초마다 최대
     15초(`checks.LIVE_WAIT_SECONDS`, `trials.ALERTS_WAIT_SECONDS`).
   - 라운드가 끝난 뒤 열어 둔 Kibana 창이 접속이 닫혔는지 `defence/kibana/`를 다시 읽기: 10초마다, 닫힐 때까지. range
     반납을 알려 주는 스트림은 range를 연 사람에게만 열려 있음.
@@ -1106,7 +1106,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - ModSecurity-nginx는 phase:1 룰을 rewrite 단계에서, phase:2 룰을 preaccess 단계에서 `limit_req`보다 먼저 실행함. nginx
   `deny`는 그 뒤 access 단계에서 실행됨. 그래서 CRS가 먼저 막은 요청은 `limit_req`와 `deny`에 닿지 않고, 오류 로그에
   `access forbidden by rule` 줄도 남지 않음. `sites.conf`는 403을 `error_page`로 다른 `location`에 넘기지 않음. 넘기면 phase:1에서
-  막힌 요청이 `limit_req`를 지나게 되어, 한도를 넘은 주소의 요청 하나가 룰로 차단과 limit_req로 막힘에 한 번씩 집계됨.
+  막힌 요청이 `limit_req`를 지나게 되어, 한도를 넘은 주소의 요청 하나가 룰로 차단과 limit_req로 차단에 한 번씩 집계됨.
 - `limit_req` 하한은 `domain.traffic.limit_floor`가 `customers.yaml`의 `users`, `origins` 가중치, `rate`(없으면 초당
   1건)로 계산함. `training.content.problems.snapshot`이 라운드 설정에 `limit_floor_rpm`으로 넣음.
 - `RuleSet.took_effect`는 기록된 reload 시각과 저장 시각 중 이른 쪽이고, reload 시각이 없으면 저장 시각임.
@@ -1491,7 +1491,7 @@ flowchart TB
    - 모든 번호를 할당이 잡고 있거나 반납하는 중이거나 만들거나 지우는 중일 때, 그리고 빈 번호가 남아 있어도 한도를
      넘거나 Nova limits에 VM 4대 자리가 없는데 지울 stack이 없을 때는 바로 `503 range_quota_full`. 할당이 잡지 않은
      번호가 반납, 삭제, 생성 중이면 대신 `503 range_not_free_yet`과 `retry_after`를 받고, 메인 화면과 관리자 화면의
-     버튼(직접 해보기, range 열기, 보내 보기, 점검)은 5분까지 다시 요청함.
+     버튼(직접 해보기, range 열기, 테스트, 점검)은 5분까지 다시 요청함.
    - 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음(DECISIONS 2026-12-03). 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 반납할 때까지 `409 range_held`를 받음. 관리자는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
    - 판정 파일이 check뿐인 워게임은 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). w1과 w2는 reset이 라운드마다 데이터를 되돌리므로 이 제한이 없음.
@@ -1533,7 +1533,7 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
 ## 워게임 추가
 
 빈 프로젝트에서 학습자가 문제를 풀게 되기까지의 순서는 [WARGAME-GUIDE.md](WARGAME-GUIDE.md)에 있습니다. 가이드는 target
-이미지 굽기, 워게임 화면에서 만들기와 보내 보기, 점검, 문제 만들기, 문제 해결 순서입니다. 아래는 그 화면이 부르는 API와 문서
+이미지 굽기, 워게임 화면에서 만들기와 요청 테스트, 점검, 문제 만들기, 문제 해결 순서입니다. 아래는 그 화면이 부르는 API와 문서
 형식이고, 화면 없이 워게임을 넣을 때 씁니다.
 
 예제 앱(`apps/<앱>/`)의 컨테이너 이미지는 `.github/workflows/images.yml`이 GHCR에 올리고, target 이미지를 구울 때만
@@ -1541,14 +1541,14 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
 
 1. 워게임 문서를 내보내기 형식으로 씀: `{"wargame": {"name", "lead", "about"}, "document": {…}}`. 예는
    `wargames/w1/wargame.json`이고 검사는 `domain/wargames.py`임. 문서에는 `image`(`bin/bake`가 찍은 Glance 이미지 id), `port`, 판정 파일 `judge_files`, 센서 시작 룰 `ids_rules`(비우면 룰 없이 시작), 목표 `objectives`(목표마다 `key`,
-   `name`, `judge`), 정상 요청 `benign_requests`, 공격 요청 `attack_requests`(노리는 목표 key를 `objectives`에,
+   `name`, `judge`), 정상 요청 `benign_requests`, 공격 요청 `attack_requests`(탈취 목표 key를 `objectives`에,
    알림에 들어갈 글을 `expect`에), sandbox 라운드의 단계 `missions`(`check`는 `request /경로`, `command 프로그램`,
-   `loot`)를 적음. 정상 요청에는 와야 할 응답 코드 `expected_status`와 응답에 꼭 있어야 할 글 `expected_text`를 적을 수
+   `loot`)를 적음. 정상 요청에는 예상 응답 코드 `expected_status`와 예상 응답 문자열 `expected_text`를 적을 수
    있고, 적지 않으면 400 미만이면 통과임. 정상 요청을 적지 않으면 점검이 사이트의 링크를 따라가 채움. 그렇게 채운 요청이 기록할 때 다르게 답하면 문서에서 빼고, 하나도 남지 않으면 점검이 실패하고 다음 점검이 다시 모음. 헤더가 사이트를 가리키면
    `{site}`로 씀. 사이트 이름은 id로 계산하므로 적지 않음.
 2. 관리자 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)나 `POST /api/staff/wargames/`에 그
    문서를 보냄. 다음 번호를 받고 `unchecked` 버전으로 저장되어 아직 어디에도 나오지 않음. 관리자 화면
-   워게임(`/staff`)의 추가는 이름과 `image`만 받아 판정 파일 `reset`과 목표 하나(key `any-value`, 판정 `values_any`)를 넣은 문서를 보내고, 직접 설정은 같은 문서를 탭과 칸으로 나눠 쓰고 5, 6의 보내 보기와 점검도 그 화면에서 함(가이드 2, 3). 플랫폼과 화면은 목표가 `any-value` 하나뿐이고 공격 요청이 없는 문서를 추가로 만든 워게임으로 봄(`domain/wargames.py`의 `made_by_the_form`).
+   워게임(`/staff`)의 추가는 이름과 `image`만 받아 판정 파일 `reset`과 목표 하나(key `any-value`, 판정 `values_any`)를 넣은 문서를 보내고, 직접 설정은 같은 문서를 탭과 칸으로 나눠 쓰고 5, 6의 요청 테스트와 점검도 그 화면에서 함(가이드 2, 3). 플랫폼과 화면은 목표가 `any-value` 하나뿐이고 공격 요청이 없는 문서를 추가로 만든 워게임으로 봄(`domain/wargames.py`의 `made_by_the_form`).
 3. 점검은 공격 요청마다 그 요청의 `expect`를 담은 IDS나 WAF 알림이 있으면 통과함(`training/defence/rules.check_alerts`).
    새 워게임은 IDS 룰 없이 시작하므로, WAF 알림에 `expect`가 없는 요청은 `ids_rules`에 signature를 쓰고 `msg`에 그
    요청의 `expect`를 넣음.
@@ -1560,13 +1560,13 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
    - `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를 보내면 정상
      요청은 고객 박스에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS와 WAF
      알림(엔진, 룰, signature마다 한 줄과 건수 `count`), 공격이면 판정 파일이 잃었다고 한 목표를 돌려줌. 한 range에서는
-     한 번에 하나만 보내고, 보내는 중에 또 보내면 `409 try_running`. 보내 보기는 저장된 최신 버전의 목표로 판정함.
-   - 최신 버전이 이미지, 포트, 시작 IDS 룰을 바꿨으면 range 상태의 `outdated`가 `true`이고 보내 보기는
-     `409 range_outdated`이므로 닫고 다시 띄움(화면에서는 보내 보기를 누르면 닫고 다시 띄우기까지 함).
-   - `DELETE`로 닫고, 다시 띄우기(`POST`)도 보내 보기도 없이 15분이 지나면 닫힘. 보내 보기가 도는 동안에는 반납하지
-     않고(`allocation.keeping_open`), 보내 보기의 시작과 끝에 반납 시각을 15분 뒤로 늘림.
+     한 번에 하나만 보내고, 보내는 중에 또 보내면 `409 try_running`. 요청 테스트는 저장된 최신 버전의 목표로 판정함.
+   - 최신 버전이 이미지, 포트, 시작 IDS 룰을 바꿨으면 range 상태의 `outdated`가 `true`이고 요청 테스트는
+     `409 range_outdated`이므로 닫고 다시 띄움(화면에서는 테스트를 누르면 닫고 다시 띄우기까지 함).
+   - `DELETE`로 닫고, 다시 띄우기(`POST`)도 요청 테스트도 없이 15분이 지나면 닫힘. 요청 테스트가 도는 동안에는 반납하지
+     않고(`allocation.keeping_open`), 요청 테스트의 시작과 끝에 반납 시각을 15분 뒤로 늘림.
 6. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
-   통과하면(목표마다 노리는 공격 요청이 있어야 함. 공격 요청이 하나도 없는 문서는 목표 탈취를 시도하지 않고 `not_tried`를 적음) 그 버전을 쓰는 문제를 공개할 수 있고, 문제를 하나라도 공개하면 그 워게임이 학습자 목록에 나오며, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
+   통과하면(목표마다 그 목표를 탈취 목표로 지정한 공격 요청이 있어야 함. 공격 요청이 하나도 없는 문서는 목표 탈취를 시도하지 않고 `not_tried`를 적음) 그 버전을 쓰는 문제를 공개할 수 있고, 문제를 하나라도 공개하면 그 워게임이 학습자 목록에 나오며, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 range가 열려 있거나 그 문제의 라운드가 끝나지
    않았으면 `409 in_use`. 지우면 그 워게임의 문제도 함께 지우고, 지난 라운드의 기록은 문제
    제목(`RoundRecord.kept_title`)과 함께 남음. 이 워게임의 대기 range를 만들던 중이면 그 빌드를 바로 지워 slot을 비움.
