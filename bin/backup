@@ -47,6 +47,7 @@ set -e
 rm -rf /etc/letsencrypt.restoring
 mkdir -p -m 0700 /etc/letsencrypt.restoring
 tar -C /etc/letsencrypt.restoring -xf -
+rm -rf /etc/letsencrypt.restoring/letsencrypt/{{live,archive}/range-sites,renewal/range-sites.conf}
 rm -rf /etc/letsencrypt
 mv /etc/letsencrypt.restoring/letsencrypt /etc/letsencrypt
 rmdir /etc/letsencrypt.restoring

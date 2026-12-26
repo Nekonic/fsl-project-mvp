@@ -72,12 +72,12 @@ On the controller node, after `kolla-ansible post-deploy`:
 ```bash
 git clone https://github.com/Nekonic/fsl-project-mvp.git && cd fsl-project-mvp
 uv run bin/cloud init
+# write platform.site_domain in deploy/openstack/cloud.yaml (§4),
 # bake the role images and the examples' target images (§3.6), then:
 uv run bin/cloud up
 ```
 
-The whole order, with the bake's network and the site certificate the first
-`up` stops for, is `README.md` "설치".
+The whole order, with the bake's network, is `README.md` "설치".
 
 The repo is a uv project: `pyproject.toml` at the root declares the
 platform's dependencies, the groups `dev` (pytest, pytest-django), `cloud` (openstacksdk,
@@ -410,7 +410,7 @@ allow ran only once the install stopped waiting on the update's exit.
 
 | Who | Reaches | For |
 |---|---|---|
-| platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; Docker Hub; docker.elastic.co; geoip.elastic.co; api.anthropic.com; pypi.org and files.pythonhosted.org; acme-v02.api.letsencrypt.org and api.cloudflare.com | `apt` (Docker, git, nodejs, chrony); the site certificate (§5.8); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; PostgreSQL; Elasticsearch, Kibana and Filebeat; the Agents (`cr-bots`); `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
+| platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; Docker Hub; docker.elastic.co; geoip.elastic.co; api.anthropic.com; pypi.org and files.pythonhosted.org; acme-v02.api.letsencrypt.org only when it ends its own public TLS | `apt` (Docker, git, nodejs, chrony, certbot); that TLS certificate (§5.7); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; PostgreSQL; Elasticsearch, Kibana and Filebeat; the Agents (`cr-bots`); `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
 | a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | mirror.kakao.com (Ubuntu), the registries its `compose.yaml` names, and whatever its `install.sh` downloads | the site's packages and container images |
 | the VM that runs `bin/bake` (README "설치" 2) | the cloud's API; astral.sh; github.com; pypi.org and files.pythonhosted.org | uv; the repository; `uv run`'s sync |
@@ -965,7 +965,8 @@ the one before it) and every version a round not judged yet names.
 changes only the keys it owns, `cloud`, `network.external`,
 `compute.base_image` and `compute.flavors.platform`, and writes `network.allowed`
 (its value, or `[0.0.0.0/0]` when it has none), line by line, keeping every other
-value and every comment. No secret goes in it, only the name of the clouds.yaml
+value and every comment. `platform.site_domain` is yours to write: `init` leaves it
+empty, and `up` refuses, with nothing changed, until it holds a domain name. No secret goes in it, only the name of the clouds.yaml
 entry that holds the password. `platform/sandbox/cloud_config.py` reads the
 file. It refuses the file before touching anything and names every problem by
 its dotted key. The problems it finds include an unknown key, a missing key,
@@ -1010,6 +1011,7 @@ in a container's environment.
 | `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
 | `keys.range` | `~/.ssh/fsl-platform` | the platform's range key, kept across rebuilds; every range VM takes it for the management user (§6) |
 | `platform.stack`, `.repository`, `.ref` | `cr-platform`, this repo, `dev` | the stack, and the checkout it clones. `ref` (and `--ref`) is a branch, a tag or a full 40-digit commit; the command resolves it to one commit first and refuses when the repository gives none (§5.3) |
+| `platform.site_domain` | `""` (**(this cloud)** `range.fsl.aps.or.kr`) | needed by every `up`; the domain the ranges' sites stand under, so wargame 1 is `w1.<site domain>`. The names are answered only inside a range, from `/etc/hosts`, so no DNS record is made; `CR_SITE_DOMAIN`, which `up`, `--refresh` and `--replace` each write. A change makes every standing range stale, so each is built again |
 | `platform.public_url`, `.trusted_proxies` | `""`, `[]` | optional; the address learners browse to, and the proxies in front of the platform (§5.7) |
 | `platform.bot_runs` | `5` | optional; how many bot runs play at once (§5.1.1) |
 | `backups.keep` | `1` | optional; how many store backups `backups/` keeps after a rebuild or `down`, counting the new one (`bin/backup --keep`). Without it, one |
@@ -1027,7 +1029,7 @@ Where each value goes:
   (`Cloud.heat_parameters()`: `keystone`, `user`, `domain`, `region`,
   `interface` come from the entry).
 - The template has no defaults. It writes the values into
-  `/opt/cr/openstack.env` as `CR_OPENSTACK_*`.
+  `/opt/cr/openstack.env` as `CR_OPENSTACK_*` and `CR_SITE_DOMAIN`.
 - The platform reads those variables (`settings.py`). If one it needs is
   missing, it refuses and names the variable.
 
@@ -1046,16 +1048,15 @@ Where each value goes:
 
 The server's cloud-init does these steps:
 
-1. Installs Docker, git, nodejs, chrony, certbot (§5.7) and its Cloudflare
-   DNS plugin `python3-certbot-dns-cloudflare` (§5.8) from the Kakao mirror,
-   up to ten tries (§2.6).
+1. Installs Docker, git, nodejs, chrony and certbot (§5.7) from the Kakao
+   mirror, up to ten tries (§2.6).
 2. Sets Docker's MTU to the network's MTU.
 3. Adds 4 GB of swap.
 4. Clones `repository` into `/opt/cr` and checks out the commit `ref` was
    resolved to, so a push made meanwhile changes nothing.
 5. Writes `/opt/cr/openstack.env`. It holds every cloud value except the
    password, among them `CR_OPENSTACK_MAX_RANGES`,
-   `CR_OPENSTACK_IMAGES` and `CR_OPENSTACK_FLAVORS` (§4) and `CR_OPENSTACK_SSH_USER=ubuntu`, the range
+   `CR_OPENSTACK_IMAGES` and `CR_OPENSTACK_FLAVORS` (§4), `CR_SITE_DOMAIN`, and `CR_OPENSTACK_SSH_USER=ubuntu`, the range
    VMs' management user, and `CR_TOOL_IMAGE=cr-kali`, the attacker host the
    launcher runs tools on. It makes `/opt/cr/openstack-password` empty, mode 0600, owned by
    uid 10001; the hand-over fills it. It also makes `/opt/cr/bots-launcher-key`
@@ -1194,11 +1195,11 @@ standing platform VM it pulls the ref's `cr-platform` and `cr-bots` images,
 stops with nothing changed when a learner holds a range (below), moves
 `/opt/cr` to the ref's commit (as `ubuntu`), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`,
 `CR_TRUSTED_PROXIES` and `CR_BOT_RUNS_MAX` in `/opt/cr/.env` from the ref's
-commit and `cloud.yaml`, and `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`
-in `/opt/cr/openstack.env` from `~/.cache/fsl-work/turnstile.txt` (§5.7;
+commit and `cloud.yaml`, `CR_SITE_DOMAIN` in `/opt/cr/openstack.env` from
+`cloud.yaml`, and `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET` there from `~/.cache/fsl-work/turnstile.txt` (§5.7;
 it refuses when the platform holds both keys and that file does not give both), runs
 `docker compose pull` (when a pull fails, it puts `/opt/cr`, those `.env`
-lines and the two Turnstile lines back where they were and stops, and the
+lines and those lines of `openstack.env` back where they were and stops, and the
 containers run on as they were), recreates `platform`, `bots` and `collector`,
 runs `docker compose up -d --remove-orphans` for the rest (which removes the `cr-refill` container a checkout from before 2026-12-13 left), waits for `/api/auth/csrf/` and
 prints the elapsed time. It keeps the store, the volumes and every file's
@@ -1245,7 +1246,8 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
 
 `up` does these steps in order:
 
-1. It refuses to run without a usable `cloud.yaml`.
+1. It refuses to run without a usable `cloud.yaml`, an empty
+   `platform.site_domain` included.
 2. It reads the stack's status. It refuses while the status is `*_IN_PROGRESS`.
 3. If the stack is absent, it creates it. If the stack is `*_FAILED`, it makes a
    new one beside it under the other name and deletes the failed one after the
@@ -1277,16 +1279,16 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    with Nova's fault before `openstack.env` changes, so the platform keeps the
    images it ran. Then it
    reads the range lines of `/opt/cr/openstack.env`,
-   `CR_OPENSTACK_MAX_RANGES`, `CR_OPENSTACK_IMAGES` and
-   `CR_OPENSTACK_FLAVORS`, and compares them with
-   `compute.max_ranges`, `compute.images` and the range roles of
-   `compute.flavors` in `cloud.yaml`. When they differ it writes them in
+   `CR_OPENSTACK_MAX_RANGES`, `CR_OPENSTACK_IMAGES`,
+   `CR_OPENSTACK_FLAVORS` and `CR_SITE_DOMAIN`, and compares them with
+   `compute.max_ranges`, `compute.images`, the range roles of
+   `compute.flavors` and `platform.site_domain` in `cloud.yaml`. When they differ it writes them in
    place (the file keeps its other lines, its owner and mode 0600),
    recreates the `platform` container, which reads the file at
    start, and prints the lines it changed. Every other line of the file,
    the identity, `compute.availability_zone` and the subnets among them,
    stays what the VM's first boot wrote; a change there takes
-   `up --replace`. `up --refresh` writes none of the three. Then it imports
+   `up --replace`. `up --refresh` writes `CR_SITE_DOMAIN` alone of the four. Then it imports
    the example wargames (`wargames/w<n>/wargame.json`) into a store that
    holds no wargame version, live or deleted; when one import fails, it deletes again what this
    run imported, so the next `up` imports every example rather than finding
@@ -1698,8 +1700,10 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   not taken, the store, probes and keys archives just kept are removed too and the
   backup fails, so the newest backup is never a store whose certificates were
   lost. `--restore` puts it back
-  whole and runs the deploy hook `cr-tls-install` for every lineage, so the
-  range sites' certificate (§5.8) reaches the data volume again; without the
+  whole, without the lineage `range-sites` an archive from before 2026-12-27
+  holds (the ranges' former public certificate, which nothing can renew), and
+  runs the deploy hook `cr-tls-install` for every other lineage, so the
+  platform's own certificate (§5.7) reaches the data volume again; without the
   variable it leaves the archive and says so. `--keep` removes it with its
   store.
 - `bin/cloud up --replace` and `bin/cloud down` pass `backups.keep` from
@@ -1707,8 +1711,7 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
 - The new VM holds one copy in `/opt/cr/backups`, the one it was restored from,
   and the probes archive beside it, which the replace restores after the store
   while `platform` is stopped, and the certificates archive,
-  which it restores once the containers run again, after it wrote the
-  Cloudflare token (§5.8).
+  which it restores once the containers run again.
 
 The store stays small. A timer the platform arms when an allocation closes
 fires `CR_RETAIN_CLOSED_MINUTES` later (`prune_due` in
@@ -1980,75 +1983,41 @@ with step 3 only when no such archive was restored.
 ### 5.8 The range sites' certificate
 
 Every range's sites answer only over HTTPS, at the edge's nginx on cr-infra
-(DECISIONS 2026-12-11). Their certificate is one Let's Encrypt wildcard,
-`*.<site domain>` (`*.range.fsl.aps.or.kr` here), taken and renewed by the
-platform VM, which reaches the Internet; the ranges never do.
+(DECISIONS 2026-12-11). The platform signs their certificate itself, for
+`*.<site domain>` (`platform.site_domain`, §4), and a deploy does nothing for
+it (DECISIONS 2026-12-27).
 
 ```
-platform VM: certbot (DNS-01, Cloudflare) -> /etc/letsencrypt/live/range-sites
-  -> deploy hook cr-tls-install -> cr_platformdata volume, range-tls/{fullchain,privkey}.pem
-  -> platform: at a slot build; after a renewal the hook runs manage.py hand_out_certificate for every ready range
-  -> cr-infra: /usr/local/sbin/edge-certificate (stdin) -> /etc/nginx/edge-tls -> nginx reload
+platform container start: platform/range-certificate.sh
+  -> data volume, range-tls/{ca,fullchain,privkey}.pem (0600, uid 10001)
+  -> a range being built, at its configuration step; a ready range, when the platform starts
+     1. ca.pem -> the system trust store of kali and of infra (update-ca-certificates)
+     2. fullchain.pem and privkey.pem -> infra: edge-certificate (stdin) -> /etc/nginx/edge-tls -> nginx reload
 ```
 
-1. Make a Cloudflare API token with `Zone:DNS:Edit` on the zone that holds
-   the site domain, and write it alone into
-   `~/.cache/fsl-work/cloudflare-dns-token` on the machine that runs
-   `bin/cloud`. It is never committed or printed.
-2. Run `uv run bin/cloud up --replace` (a VM from the current template has
-   `python3-certbot-dns-cloudflare` and `/usr/local/sbin/cr-range-certificate`)
-   or `--refresh`; both write the token to `/root/.secrets/cloudflare.ini`
-   (0600) on the platform VM, on stdin. Without the file they print
-   `no Cloudflare DNS token in ...` and leave the VM's copy as it is.
-3. Check the path with the staging server first, on the platform VM:
+The script keeps the certificate it finds when `ca.pem` signed it for the site
+domain in force, and otherwise makes a new CA and certificate, both for ten years. The CA's own
+key is deleted once it has signed that one certificate, so nothing else can be
+signed in its name. A rebuilt platform VM makes a new pair, and the ranges that
+stand through the rebuild take it when the platform starts. No backup holds it.
 
-   ```sh
-   sudo /usr/local/sbin/cr-range-certificate range.fsl.aps.or.kr --dry-run
-   ```
+Kali's curl, wget and Python and the customers' program on infra check the
+certificate against the system trust store. On a range's Kali, as `ubuntu`:
 
-   `--dry-run` takes a staging certificate and saves nothing. Every test uses
-   staging (`--dry-run` or `--staging`); a staging certificate saved under
-   `range-sites` must be replaced by a real one (step 4 with
-   `--force-renewal`) before rounds are played, since Kali's curl and the
-   customers' program check the certificate against the system store.
-4. Take the real certificate only when it ships:
+```sh
+curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' https://w1.<site domain>/
+```
 
-   ```sh
-   sudo /usr/local/sbin/cr-range-certificate range.fsl.aps.or.kr
-   sudo ls -l "$(sudo docker volume inspect -f '{{.Mountpoint}}' cr_platformdata)/range-tls"
-   ```
-
-   The deploy hook writes `fullchain.pem` (0644) and `privkey.pem` (0600),
-   both owned by uid 10001, the platform's user.
-5. The deploy hook then runs `manage.py hand_out_certificate` in
-   `cr-platform`, which hands it to every ready range at once; a range being
-   built takes it at its configuration step. On the range's infra, as
-   `ubuntu`, and then on its Kali:
-
-   ```sh
-   sudo /usr/local/sbin/edge-certificate --fingerprint
-   echo | openssl s_client -connect 121.134.88.42:443 -servername w1.range.fsl.aps.or.kr 2>/dev/null \
-     | openssl x509 -noout -issuer -enddate
-   ```
-
-   The first prints the SHA-256 fingerprint the platform's build step names;
-   the second names Let's Encrypt and the expiry.
-
-`cr-certbot.timer` runs `certbot renew` at 00:00 and 12:00; a renewal runs
-the same deploy hook, and its `manage.py hand_out_certificate` hands the new
-certificate to every ready range whose edge serves another fingerprint. `bin/cloud up --replace`
-backs up `/etc/letsencrypt` beside the store (`certificates-<stamp>.tar`,
-0600) and restores it on the new VM, so a rebuild takes no new certificate
-(Let's Encrypt: "Up to 5 certificates can be issued per exact same set of
-identifiers every 7 days."). A hand backup names the way in with
-`CR_CERTIFICATES_EXEC="ssh ... ubuntu@ADDRESS sudo bash -s"` (README).
+The second number is 0 when the certificate was accepted.
 
 | What you see | Why | What to do |
 |---|---|---|
-| `cr-range-certificate` fails with `Unable to determine zone` or an auth error | the token cannot edit the zone's DNS | make the token with `Zone:DNS:Edit` on that zone, write the file, `bin/cloud up --refresh` |
-| a range's build lists `serves its boot placeholder` | the platform holds no certificate in `/data/range-tls` | step 4 |
-| `curl: (60) SSL certificate problem` from Kali | the edge serves the placeholder or a staging certificate | step 4 (`--force-renewal` over a staging one) |
-| the platform logs `did not take the site certificate` | `edge-certificate` refused the pair or `nginx -t` failed | read its message on the range; the edge kept the pair it served; `docker exec -w /app cr-platform gosu cr python manage.py hand_out_certificate` tries again |
+| `cr-platform` restarts again and again, and its log says `CR_SITE_DOMAIN` `is empty` | `/opt/cr/openstack.env` names no site domain | `platform.site_domain` in `cloud.yaml`, then `bin/cloud up` |
+| a range's build fails with `did not take the site certificate`, or the platform logs it for a ready range | a box refused the CA, or `edge-certificate` refused the pair | read the message after it; the edge goes on serving the pair it had; for a ready range `sudo docker restart cr-platform` with no round running tries again |
+
+A platform VM made before 2026-12-27 and only refreshed since keeps the former
+public certificate's renewal. Remove it once:
+`sudo certbot delete --non-interactive --cert-name range-sites`. A replace leaves it behind by itself.
 
 ## 6. The range (substrate openstack)
 
@@ -2125,8 +2094,8 @@ Notes:
   (`sandbox/slot_builds.py`, advanced by the slot's timer) calls `ensure_slot` in
   `platform/sandbox/openstack.py`, which deletes a failed or stale stack, or
   one that runs another wargame than the pool assigns, and creates it again,
-  then `configure_slot`, which seeds the sensor and hands the edge the site
-  certificate. Once kali, the WAF and the infra have sent `ready`, the refill
+  then `configure_slot`, which seeds the sensor, has kali and the infra trust
+  the sites' CA and hands the edge the site certificate (§5.8). Once kali, the WAF and the infra have sent `ready`, the refill
   configures the slot first and then holds ssh commands of up to 5 s on each
   node still `SETTING_UP`, normally the target, that look for its `ready` or
   `failed` file every 0.2 s for up to 30 s in all (`settled`, `set_up_within`,

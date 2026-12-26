@@ -1,5 +1,4 @@
 import dataclasses
-import subprocess
 import threading
 import time
 
@@ -8,7 +7,7 @@ import pytest
 from sandbox import edge, openstack, pool, service, slot_builds, stack_plan, targets
 from testing import fakecloud
 from testing.fakes import MemoryStore
-from tests.conftest import example_targets
+from tests.conftest import example_targets, site_certificate
 
 SMALL = {"id": "flavor-small", "name": "dba.small", "disk": 20, "vcpus": 1, "ram": 2048}
 
@@ -184,10 +183,7 @@ def test_a_range_whose_role_image_is_gone_is_blocked_by_name_before_openstack_is
 
 def test_a_range_s_edge_is_handed_the_site_certificate_on_stdin_and_the_build_says_which_one_it_serves(
         cloud, monkeypatch, tmp_path):
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days",
-                    "2", "-subj", "/CN=*.range.fsl.aps.or.kr", "-keyout", tmp_path / edge.KEY, "-out",
-                    tmp_path / edge.CHAIN], capture_output=True, check=True)
-    held, given = edge.held_certificate(str(tmp_path)), []
+    held, given = site_certificate(tmp_path / "tls"), []
     cloud.runner.answer(edge.CERTIFICATE_TOOL, f"{held.fingerprint}\n")
     cloud.runner.answer(f"{edge.CERTIFICATE_TOOL} --fingerprint", "placeholder\n")
 
@@ -203,12 +199,12 @@ def test_a_range_s_edge_is_handed_the_site_certificate_on_stdin_and_the_build_sa
         return said, [stdin for sent, stdin in given if sent.endswith(edge.CERTIFICATE_TOOL)]
 
     monkeypatch.setattr(openstack, "execute", execute)
-    said, [handed] = configured(1, range_tls=str(tmp_path))
+    said, [handed] = configured(1, range_tls=str(tmp_path / "tls"))
     assert f"serves the site certificate {held.fingerprint}" in said
     assert held.key in (handed.decode() if isinstance(handed, bytes) else handed)
     assert not [sent for sent, _ in given if held.key in sent], "every account on the edge reads a command line"
-    said, handed = configured(2)
-    assert "serves its boot placeholder" in said and handed == []
+    with pytest.raises(openstack.Drifted, match="holds no site certificate in /nowhere"):
+        configured(2, range_tls="/nowhere")
 
 
 def test_every_server_of_every_range_is_checked_at_once(cloud, monkeypatch):
@@ -249,8 +245,9 @@ def test_a_box_that_did_not_set_up_is_told_in_its_own_words(cloud):
     assert dict(plan.told) == {name: "10.0.0.9:80 did not answer" for name, _, _ in plan.standing}
 
 
-def test_a_stack_openstack_cannot_create_ends_the_build_with_its_reason_and_the_next_build_makes_a_new_one(cloud):
-    slot, kept = fakecloud.adapter(cloud, slots=1), MemoryStore()
+def test_a_stack_openstack_cannot_create_ends_the_build_with_its_reason_and_the_next_build_makes_a_new_one(cloud, tmp_path):
+    cloud.runner.answer(edge.CERTIFICATE_TOOL, f"{site_certificate(tmp_path / 'tls').fingerprint}\n")
+    slot, kept = fakecloud.adapter(cloud, slots=1, range_tls=str(tmp_path / "tls")), MemoryStore()
     cloud.steps_to_complete, cloud.fail_next_stack = 2, "No valid host was found"
 
     def built():

@@ -13,13 +13,16 @@ from sandbox.runner import RangeUnavailable
 
 NO_ENTRIES = 1
 CERTIFICATE_TOOL = "/usr/local/sbin/edge-certificate"
+CA = "ca.pem"
 CHAIN = "fullchain.pem"
 KEY = "privkey.pem"
+TRUST = "cat > /usr/local/share/ca-certificates/range-sites.crt && update-ca-certificates --fresh"
 PEM_END = "-----END CERTIFICATE-----"
 
 
 @dataclass(frozen=True)
 class Certificate:
+    ca: str
     chain: str
     key: str
     fingerprint: str
@@ -93,9 +96,8 @@ def fingerprint(chain: str) -> str:
 
 def held_certificate(directory: str) -> Certificate | None:
     try:
-        chain = (Path(directory) / CHAIN).read_text()
-        key = (Path(directory) / KEY).read_text()
-        return Certificate(chain=chain, key=key, fingerprint=fingerprint(chain))
+        ca, chain, key = ((Path(directory) / name).read_text() for name in (CA, CHAIN, KEY))
+        return Certificate(ca=ca, chain=chain, key=key, fingerprint=fingerprint(chain))
     except (OSError, ValueError):
         return None
 
@@ -115,8 +117,16 @@ def hand_certificate(router, held: Certificate) -> None:
         raise RangeUnavailable(f"the edge router serves {took[-120:]!r} after taking {held.fingerprint}")
 
 
-def certified(router, held: Certificate) -> bool:
+def trust(box, ca: str) -> None:
+    ran = box(["sh", "-c", TRUST], stdin=ca)
+    if not ran.ok:
+        raise RangeUnavailable(f"a box could not take the sites' CA into its trust store: {ran.output.strip()[-300:]}")
+
+
+def certified(router, attacker, held: Certificate) -> bool:
     if served_fingerprint(router) == held.fingerprint:
         return False
+    for box in (attacker, router):
+        trust(box, held.ca)
     hand_certificate(router, held)
     return True

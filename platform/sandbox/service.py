@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from cr import errors
 from cr.config import configured
 from sandbox import edge, pool, slot_builds, substrate
+from sandbox.attacker import ATTACKER_ROLE
 
 SERVER_STATES = pool.SERVER_STATES
 RETRY_AFTER = 30
@@ -552,29 +553,22 @@ def empty_pool() -> list[Removed]:
     return [one for number in listed for one in removed(whole.in_slot(number).teardown_slot())]
 
 
-_handed_out: dict[int, str] = {}
-
-
 def hand_out_certificate() -> list[int]:
     settings = configured()
     held = edge.held_certificate(settings.edge.certificates)
     if held is None:
         return []
     whole = substrate.whole_range()
-    standing = sorted(whole.standing_stacks())
-    for gone in set(_handed_out) - set(standing):
-        del _handed_out[gone]
     handed = []
-    for number in standing:
-        if _handed_out.get(number) == held.fingerprint or not slot_ready(number):
+    for number in sorted(whole.standing_stacks()):
+        if not slot_ready(number):
             continue
+        one = whole.in_slot(number)
         try:
-            if edge.certified(whole.in_slot(number).runner(settings.edge.role), held):
+            if edge.certified(one.runner(settings.edge.role), one.runner(ATTACKER_ROLE), held):
                 handed.append(number)
         except Exception:
             logger.exception("slot %s's edge did not take the site certificate %s", number, held.fingerprint)
-            continue
-        _handed_out[number] = held.fingerprint
     return handed
 
 

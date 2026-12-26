@@ -29,8 +29,6 @@ LOADER = ROOT / "platform/sandbox/cloud_config.py"
 BACKUP = ROOT / "bin/backup"
 BACKUPS = ROOT / "backups"
 TURNSTILE = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work") / "turnstile.txt"
-CLOUDFLARE_TOKEN = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work") / "cloudflare-dns-token"
-CLOUDFLARE_INI = "/root/.secrets/cloudflare.ini"
 TURNSTILE_NAMES = {"site": "CR_TURNSTILE_SITE_KEY", "secret": "CR_TURNSTILE_SECRET"}
 PLATFORM_KEY = "/data/ssh/id_ed25519"
 PLATFORM_UID = 10001
@@ -40,6 +38,7 @@ STORE_SERVICES = "platform"
 STANDING_WRITERS = ("platform",)
 REFRESHED_SERVICES = "platform bots collector"
 REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
+REFRESHED_KEYS = (*TURNSTILE_NAMES.values(), "CR_SITE_DOMAIN")
 SECOND_STACK = "-b"
 OPEN_TO_LEARNERS = f"sed -i 's/^# CR_PUBLISH=/CR_PUBLISH=/' {CHECKOUT}/.env"
 MANAGEMENT_PORT = "cr-platform.mgmt"
@@ -116,6 +115,9 @@ def load(args: argparse.Namespace, clouds: Path | None = None, which=shutil.whic
         environment = cloud.signed_in.cli_environment()
     except module.Invalid as invalid:
         raise Refused(f"{Path(sys.argv[0]).name}: {invalid}") from invalid
+    if args.action == "up" and not cloud.site_domain:
+        raise Refused(f"cloud: platform.site_domain in {args.cloud} is empty, so nothing was changed; write the domain "
+                      f"the ranges' sites stand under there, such as range.example.org")
     if openstack_cli(which) is None:
         raise Refused(
             f"{Path(sys.argv[0]).name}: no openstack CLI beside {Path(sys.executable).parent} or on PATH; "
@@ -730,28 +732,6 @@ def password_file() -> str:
     return f"{CHECKOUT}/openstack-password"
 
 
-def cloudflare_settings(kept: Path | None = None) -> bytes:
-    kept = kept or CLOUDFLARE_TOKEN
-    token = kept.read_text().strip() if kept.is_file() else ""
-    return f"dns_cloudflare_api_token = {token}\n".encode() if token else b""
-
-
-def cloudflare_write() -> str:
-    return "sudo sh -c " + shlex.quote(
-        f"umask 077 && mkdir -p {Path(CLOUDFLARE_INI).parent} && cat > {CLOUDFLARE_INI}.new "
-        f"&& mv {CLOUDFLARE_INI}.new {CLOUDFLARE_INI}"
-    )
-
-
-def cloudflare_handed(host) -> None:
-    settings = cloudflare_settings()
-    if not settings:
-        print(f"no Cloudflare DNS token in {CLOUDFLARE_TOKEN}, so certbot on this platform cannot take or renew "
-              f"the range sites' certificate", flush=True)
-        return
-    host.ssh(cloudflare_write(), settings)
-
-
 def password_write() -> str:
     kept = password_file()
     return "sudo sh -c " + shlex.quote(
@@ -844,7 +824,6 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None, car
     new.ssh(password_write(), password.encode())
     recreated = f"{STORE_SERVICES} bots" if carried.get(BOTS_TOKEN) else STORE_SERVICES
     new.ssh(f"cd {CHECKOUT} && {OPEN_TO_LEARNERS} && {compose} up -d --force-recreate {recreated}")
-    cloudflare_handed(new)
     certificates = certificates_beside(store) if store is not None else None
     if certificates is not None:
         new.copy(certificates, f"{CHECKOUT}/backups/{certificates.name}")
@@ -958,6 +937,7 @@ RANGE_SETTINGS = {
     "CR_OPENSTACK_MAX_RANGES": "max_ranges",
     "CR_OPENSTACK_IMAGES": "images",
     "CR_OPENSTACK_FLAVORS": "flavors",
+    "CR_SITE_DOMAIN": "site_domain",
 }
 
 
@@ -1036,15 +1016,15 @@ def held_checkout(host) -> tuple[str, bytes]:
     return commit.strip(), settings.encode()
 
 
-def held_turnstile(host) -> bytes:
-    names = "|".join(TURNSTILE_NAMES.values())
+def held_refreshed_keys(host) -> bytes:
+    names = "|".join(REFRESHED_KEYS)
     return host.ssh(f"grep -E '^({names})=' {CHECKOUT}/openstack.env || true").stdout
 
 
-def put_back(host, commit: str, settings: bytes, turnstile: bytes) -> None:
+def put_back(host, commit: str, settings: bytes, keys: bytes) -> None:
     host.ssh(f"git -C {CHECKOUT} checkout -q --detach {commit}")
     host.ssh(lines_rewrite(f"{CHECKOUT}/.env", REFRESHED_SETTINGS), settings)
-    host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())), turnstile)
+    host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", REFRESHED_KEYS), keys)
     sync_venv(host, check=False)
 
 
@@ -1073,7 +1053,7 @@ def refresh(cloud, address: str, interrupt: bool = False, clock=time.monotonic) 
         if not turnstile:
             turnstile_off_said()
         held_commit, held_settings = held_checkout(host)
-        held_keys = held_turnstile(host)
+        held_keys = held_refreshed_keys(host)
         refused = refused_pull(host.ssh(images_pull_command(commit), check=False), "docker pull")
         if refused:
             raise Refused(f"{refused}; the platform was left as it was")
@@ -1084,16 +1064,15 @@ def refresh(cloud, address: str, interrupt: bool = False, clock=time.monotonic) 
                      f"CR_IMAGE_TAG={commit}\nCR_PUBLIC_URL={cloud.public_url}\n"
                      f"CR_TRUSTED_PROXIES={','.join(cloud.trusted_proxies)}\n"
                      f"CR_BOT_RUNS_MAX={cloud.bot_runs}\n".encode())
-            host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())),
-                     turnstile.encode())
-            cloudflare_handed(host)
+            host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", REFRESHED_KEYS),
+                     f"{turnstile}CR_SITE_DOMAIN={cloud.site_domain}\n".encode())
             sync_venv(host, check=False)
             refused = refused_pull(host.ssh(pull_command(), check=False), "docker compose pull")
             if refused:
                 raise refused
         except Refused as failed:
             put_back(host, held_commit, held_settings, held_keys)
-            raise Refused(f"{failed}; {CHECKOUT}, its .env and the Turnstile lines of openstack.env were put back "
+            raise Refused(f"{failed}; {CHECKOUT}, its .env and the lines of openstack.env were put back "
                           f"at {held_commit}, which the containers still run") from failed
         host.ssh(refresh_command())
     wait_for_api(address)

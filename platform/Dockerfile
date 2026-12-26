@@ -13,7 +13,7 @@ RUN npm run types && npm run build
 FROM python:3.13-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-client openssh-server gosu nginx curl ca-certificates tmux \
+ && apt-get install -y --no-install-recommends openssh-client openssh-server gosu nginx curl ca-certificates openssl tmux \
  && curl -fsSL -o /usr/local/bin/ttyd \
       https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64 \
  && echo "8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55  /usr/local/bin/ttyd" | sha256sum -c - \

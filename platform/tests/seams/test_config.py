@@ -1,6 +1,8 @@
 import dataclasses
 from pathlib import Path
 
+import pytest
+
 from cr import config
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -24,9 +26,12 @@ def test_the_config_takes_the_deployment_s_addresses_folders_and_credentials_fro
     assert set(config.OPENSTACK_VARIABLES) <= {field.name for field in dataclasses.fields(config.OpenStackConfig)}
 
 
-def test_a_check_s_range_is_its_own_but_serves_the_wargame_s_own_site_name():
+def test_a_check_s_range_is_its_own_but_serves_the_wargame_s_own_site_name(monkeypatch):
     held = config.check_range("w3", 2)
 
     assert held not in ("w3", config.check_range("w3", 3)) and config.site_wargame(held) == "w3"
     assert config.site_name(held, "range.example.org") == config.site_name("w3", "range.example.org") == (
         "w3.range.example.org")
+    monkeypatch.delenv("CR_SITE_DOMAIN")
+    with pytest.raises(RuntimeError, match="CR_SITE_DOMAIN"):
+        config.site_name("w3")

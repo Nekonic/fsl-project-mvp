@@ -30,6 +30,7 @@ SECRET = {"data/jump/ssh_host_ed25519_key": "jump key", "data/secret-key": "sess
           "data/ssh/known_hosts": "10.0.0.5 ssh-ed25519 AAAA\n"}
 HELD = {"store": "auth_user 3\ntraining_round 2\n", "data/probes/w1/v1/manifest.json": "{}", **SECRET,
         "etc/letsencrypt/live/range-sites/fullchain.pem": "chain of range-sites",
+        "etc/letsencrypt/renewal/range-sites.conf": "authenticator = dns-cloudflare",
         "etc/letsencrypt/live/range.example.org/fullchain.pem": "chain of range.example.org"}
 OLD = {f"{name}-2026120{day}T040000+0900.{kind}": b"PGDMP" for day in (1, 2) for name, kind in (
     ("store", "pgdump"), ("probes", "tar"), ("keys", "tar"), ("certificates", "tar"))}
@@ -96,9 +97,10 @@ def test_a_new_platform_gets_back_from_a_backup_everything_the_old_one_held(back
     kept = newest(backup.folder)
     backup(new, "--restore", str(kept))
 
-    assert new.held() == {**HELD, "data/other": "kept"} and old.held() == HELD
+    kept_by_the_new = {name: text for name, text in HELD.items() if "/range-sites" not in name}
+    assert new.held() == {**kept_by_the_new, "data/other": "kept"} and old.held() == HELD
     assert sorted(Path(line).name for line in (new.root / "served").read_text().split()) == [
-        "range-sites", "range.example.org"], "each certificate is put where it is served"
+        "range.example.org"], "the ranges' former public certificate would fail every renewal"
     stamp = kept.name.removeprefix("store-").removesuffix(".pgdump")
     beside = {name: backup.folder / f"{name}-{stamp}.tar" for name in ("probes", "keys", "certificates")}
     assert set(backup.kept()) == {kept.name, *(path.name for path in beside.values())}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import json
 import os
 import secrets
@@ -20,7 +21,6 @@ from bots import shell as bot_shell
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLATFORM_URL = os.environ.get("CR_PLATFORM_URL", "http://localhost:8000").rstrip("/")
-SITE_DOMAIN = os.environ.get("CR_SITE_DOMAIN") or "range.fsl.aps.or.kr"
 TITLE = "Acceptance {wargame}"
 BOT = "acceptance"
 CRS_SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
@@ -47,8 +47,13 @@ HEARTBEAT_EVERY = 60.0
 PROBLEM_UPDATE_ATTEMPTS = 5
 
 
+@functools.cache
+def site_domain() -> str:
+    return ask("staff_wargames", operator()).body[0]["site"].partition(".")[2]
+
+
 def site_name(wargame: str) -> str:
-    return f"{wargame}.{SITE_DOMAIN}"
+    return f"{wargame}.{site_domain()}"
 
 
 @dataclass(frozen=True)

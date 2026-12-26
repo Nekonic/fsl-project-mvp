@@ -1,16 +1,22 @@
+import contextlib
 import hashlib
 import importlib.util
 import io
 import os
 import re
+import ssl
 import subprocess
 import sys
 import tarfile
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
+
+from sandbox import edge
+from tests.conftest import site_certificate
 
 ROOT = Path(__file__).resolve().parents[2]
 PLATFORM = ROOT / "platform"
@@ -93,6 +99,39 @@ def test_the_session_secret_is_made_once_kept_private_and_never_printed(tmp_path
     assert "key" not in first.stdout + first.stderr + second.stdout + second.stderr
 
 
+def verified(held, host):
+    server, client = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER), ssl.create_default_context(cadata=held.ca)
+    server.load_cert_chain(held.folder / edge.CHAIN, held.folder / edge.KEY)
+    client.verify_flags |= ssl.VERIFY_X509_STRICT
+    to_client, to_server = ssl.MemoryBIO(), ssl.MemoryBIO()
+    asking = client.wrap_bio(to_client, to_server, server_hostname=host)
+    answering = server.wrap_bio(to_server, to_client, server_side=True)
+    for side in (asking, answering, asking):
+        with contextlib.suppress(ssl.SSLWantReadError):
+            side.do_handshake()
+    return asking.version() is not None
+
+
+def test_the_platform_makes_the_sites_certificate_once_for_its_domain_and_replaces_one_its_ca_did_not_sign(tmp_path):
+    folder = tmp_path / "range-tls"
+
+    def started_with(domain):
+        return SimpleNamespace(folder=folder, **vars(site_certificate(folder, domain)))
+
+    first = started_with("range.example.org")
+    assert verified(first, "w50.range.example.org")
+    assert {path.name: path.stat().st_mode & 0o777 for path in folder.iterdir()} == dict.fromkeys(
+        (edge.CA, edge.CHAIN, edge.KEY), 0o600), "the CA's own key is left nowhere"
+    assert started_with("range.example.org").fingerprint == first.fingerprint
+    moved = started_with("sites.example.org")
+    assert verified(moved, "w1.sites.example.org") and moved.ca != first.ca
+    (folder / edge.CA).unlink()
+    assert started_with("sites.example.org").fingerprint != moved.fingerprint
+    assert list(tmp_path.iterdir()) == [folder]
+    with pytest.raises(subprocess.CalledProcessError):
+        site_certificate(folder, "")
+
+
 def test_tls_is_served_only_once_both_certificate_files_are_there(tmp_path):
     def lines():
         return subprocess.run(["sh", str(PLATFORM / "nginx-tls.sh")], env={"CR_TLS_DIR": str(tmp_path)},
@@ -125,13 +164,11 @@ def platform_vm():
     return yaml.safe_load(user_data.replace("%mtu%", "1500"))
 
 
-@pytest.mark.parametrize("lineage, folder, told", [
-    ("range-sites", "range-tls", "hand_out_certificate"), ("range.example.org", "tls", "-s reload")])
-def test_a_certificate_certbot_renewed_is_put_where_it_is_served_and_its_server_is_told(tmp_path, lineage, folder, told):
+def test_a_certificate_certbot_renewed_is_put_where_it_is_served_and_its_server_is_told(tmp_path):
     config = platform_vm()
     files = {entry["path"]: entry["content"] for entry in config["write_files"]}
     [hook] = re.findall(r"renew --quiet --deploy-hook (\S+)", files["/etc/systemd/system/cr-certbot.service"])
-    renewed = tmp_path / lineage
+    renewed = tmp_path / "range.example.org"
     renewed.mkdir()
     for name in ("fullchain.pem", "privkey.pem"):
         (renewed / name).write_text(f"the new {name}")
@@ -141,11 +178,11 @@ def test_a_certificate_certbot_renewed_is_put_where_it_is_served_and_its_server_
 
     subprocess.run(["sh", "-c", files[hook]], env={"PATH": path, "RENEWED_LINEAGE": str(renewed)}, check=True)
 
-    held = tmp_path / folder
+    held = tmp_path / "tls"
     assert {path.name: path.read_text() for path in held.iterdir()} == {
         "fullchain.pem": "the new fullchain.pem", "privkey.pem": "the new privkey.pem"}
     assert (held / "privkey.pem").stat().st_mode & 0o777 == 0o600
-    assert told in (tmp_path / "told").read_text()
+    assert "-s reload" in (tmp_path / "told").read_text()
     assert ["systemctl", "enable", "--now", "cr-certbot.timer"] in config["runcmd"]
 
 

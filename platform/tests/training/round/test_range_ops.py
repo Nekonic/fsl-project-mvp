@@ -1,13 +1,11 @@
-import subprocess
 from datetime import datetime
-from io import StringIO
 
 import pytest
-from django.core.management import call_command
 
-from sandbox import edge, service, slot_builds
+from sandbox import service, slot_builds
 from telemetry import command_log
 from testing import fakerange
+from tests.conftest import site_certificate
 from tests.training.round.conftest import build_failed, keep_ready, slot_build_timers_fired
 from training.models import Allocation, Round, Wargame
 from training.round import allocation as allocations
@@ -142,29 +140,18 @@ def test_emptying_the_pool_closes_every_held_range_first_and_deletes_each_stack_
     assert stood(cloud, 1, 2) == [None, None] and slot_builds.owed(service.store()) == []
 
 
-def test_a_renewed_site_certificate_reaches_each_ready_range_once_and_one_still_building_when_it_is_ready(
+def test_a_new_site_certificate_reaches_each_ready_range_once_and_one_still_building_when_it_is_ready(
         cloud, db, monkeypatch, tmp_path):
-    monkeypatch.setenv("CR_RANGE_TLS_DIR", str(tmp_path))
-    monkeypatch.setattr(service, "_handed_out", {})
+    monkeypatch.setenv("CR_RANGE_TLS_DIR", str(tmp_path / "tls"))
 
-    def issued(name: str) -> str:
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", f"/CN={name}",
-                        "-keyout", str(tmp_path / edge.KEY), "-out", str(tmp_path / edge.CHAIN)],
-                       capture_output=True, check=True, timeout=60)
-        return edge.held_certificate(str(tmp_path)).fingerprint
-
-    def handed_out() -> str:
-        said = StringIO()
-        call_command("hand_out_certificate", stdout=said)
-        return said.getvalue()
-
-    issued("first")
+    site_certificate(tmp_path / "tls")
     service.store().put(slot_builds.building(lambda: 0.0, 2, "w2"))
-    said = [handed_out(), handed_out()]
+    handed = [service.hand_out_certificate(), service.hand_out_certificate()]
     slot_builds.release(service.store(), 2)
-    said.append(handed_out())
-    renewed = issued("renewed")
-    said.append(handed_out())
+    handed.append(service.hand_out_certificate())
+    renewed = site_certificate(tmp_path / "tls", "range.example.org")
+    handed.append(service.hand_out_certificate())
 
-    assert [line.rpartition("slots: ")[2].strip() for line in said] == ["1", "none", "2", "1, 2"]
-    assert [cloud.in_slot(number).edge.served for number in (1, 2)] == [renewed, renewed]
+    assert handed == [[1], [], [2], [1, 2]]
+    assert [cloud.in_slot(number).edge.served for number in (1, 2)] == [renewed.fingerprint] * 2
+    assert [cloud.in_slot(number).box.matching("update-ca-certificates")[-1].stdin for number in (1, 2)] == [renewed.ca] * 2

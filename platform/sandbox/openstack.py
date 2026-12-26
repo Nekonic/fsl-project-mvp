@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 import requests
 
-from cr.config import SITE_DOMAIN, OpenStackConfig, SensorConfig, site_name
+from cr.config import OpenStackConfig, SensorConfig, site_name
 from sandbox import fabric
 from sandbox import edge, pool, stack_plan, suricata, wiring
 from sandbox.cloud_config import ROLES, TARGET_ROLE
@@ -578,7 +578,7 @@ class Build:
     slots: int = 0
     images: dict = field(default_factory=dict)
     flavors: dict = field(default_factory=dict)
-    site_domain: str = SITE_DOMAIN
+    site_domain: str = ""
     range_tls: str = ""
 
     def image(self, role: str) -> str:
@@ -1326,13 +1326,11 @@ class OpenStack:
             done.append((self.declared.host(role), (f"loaded {entry.rules}",)))
         if EDGE_ROLE not in self.declared.roles:
             return done
-        held = edge.held_certificate(self.build.range_tls) if self.build.range_tls else None
+        held = edge.held_certificate(self.build.range_tls)
         if held is None:
-            done.append((self.declared.host(EDGE_ROLE), (f"serves its boot placeholder: the platform holds no site "
-                                                         f"certificate in {self.build.range_tls or 'no folder'}",)))
-            return done
+            raise Drifted(f"the platform holds no site certificate in {self.build.range_tls}")
         try:
-            handed = edge.certified(self.runner(EDGE_ROLE), held)
+            handed = edge.certified(self.runner(EDGE_ROLE), self.runner(ATTACKER_ROLE), held)
         except RangeUnavailable as exc:
             raise Drifted(f"slot {self.slot}'s edge did not take the site certificate: {exc}")
         done.append((self.declared.host(EDGE_ROLE), (f"serves the site certificate {held.fingerprint}"

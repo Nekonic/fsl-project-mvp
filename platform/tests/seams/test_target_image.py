@@ -8,9 +8,10 @@ import pytest
 import yaml
 
 from cr.config import RANGE_TEMPLATE
-from sandbox import declaration, openstack, stack_plan, targets
+from sandbox import declaration, edge, openstack, stack_plan, targets
 from testing import fakecloud
 from tests import examples
+from tests.conftest import site_certificate
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 COLLECTOR = "10.31.0.2"
@@ -89,7 +90,7 @@ def test_the_probe_of_the_site_follows_whether_its_port_answers():
 
 
 @pytest.fixture
-def cloud(monkeypatch, source):
+def cloud(monkeypatch, source, tmp_path):
     fake = fakecloud.Cloud()
     next(image for image in fake.images if image["id"] == IMAGE_ID).update(name="shop-v1", min_disk=20, size=3 << 30)
     fake.images.append({"id": "img-new", "name": "shop-v2", "status": "queued", "min_disk": 20, "size": 1})
@@ -97,6 +98,7 @@ def cloud(monkeypatch, source):
     fake.runner = fakecloud.Runner()
     fake.runner.answer(stack_plan.READY, "ready\n")
     fake.runner.answer("reload-rules", '{"return":"OK"}')
+    fake.runner.answer(edge.CERTIFICATE_TOOL, f"{site_certificate(tmp_path / 'tls').fingerprint}\n")
     monkeypatch.setattr(openstack, "execute", fake.runner)
     openstack.forget()
     here = f"http://127.0.0.1:{fake.port}"
@@ -105,7 +107,7 @@ def cloud(monkeypatch, source):
     fake.ranged = lambda slot=1, wargame="w9": openstack.OpenStack(
         declaration.read(source=source), spec, openstack.http_reader(spec, "secret"), wargame=wargame, slot=slot,
         build=openstack.Build(source=str(source), flavor="dba.small", inside={"mgmt": fakecloud.MANAGEMENT_CIDR},
-                              platform=fakecloud.PLATFORM, slots=2))
+                              platform=fakecloud.PLATFORM, slots=2, range_tls=str(tmp_path / "tls")))
     yield fake
     openstack.forget()
     server.shutdown()

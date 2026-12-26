@@ -8,6 +8,7 @@ from sandbox import edge
 from sandbox.runner import Ran, RangeUnavailable
 from testing.fakes import FakeEdge, FakeRunner
 from tests import host_box
+from tests.conftest import site_certificate
 
 ROLE = Path(__file__).resolve().parents[3] / "deploy/roles/infra"
 ROUTER, KALI, ORIGIN, LEFT, OUTSIDE = (f"198.51.100.{host}" for host in (1, 9, 10, 11, 12))
@@ -132,23 +133,29 @@ def test_only_a_single_ipv4_address_reaches_the_router(address):
 
 @pytest.fixture
 def held(tmp_path):
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-                    "-days", "2", "-subj", "/CN=w1.range.fsl.aps.or.kr", "-keyout", str(tmp_path / edge.KEY),
-                    "-out", str(tmp_path / edge.CHAIN)], capture_output=True, check=True, timeout=60)
-    printed = subprocess.run(["openssl", "x509", "-in", str(tmp_path / edge.CHAIN), "-noout", "-fingerprint", "-sha256"],
+    found = site_certificate(tmp_path / "tls")
+    printed = subprocess.run(["openssl", "x509", "-in", str(tmp_path / "tls" / edge.CHAIN), "-noout", "-fingerprint", "-sha256"],
                              capture_output=True, text=True, check=True).stdout.strip()
-    found = edge.held_certificate(str(tmp_path))
     assert printed.endswith(f"={found.fingerprint}")
     return found
 
 
 def test_the_edge_is_handed_the_certificate_on_stdin_only_while_it_serves_another(held):
+    router, attacker = FakeEdge(), FakeRunner()
+
+    assert [edge.certified(router, attacker, held), edge.certified(router, attacker, held)] == [True, False]
+    assert [(sent.argv, sent.stdin) for sent in router.sent if sent.stdin] == [
+        (["sh", "-c", edge.TRUST], held.ca), ([edge.CERTIFICATE_TOOL], f"{held.chain.strip()}\n{held.key.strip()}\n")], (
+        "the key never travels in a command line ps shows")
+    assert [(sent.argv, sent.stdin) for sent in attacker.sent] == [(["sh", "-c", edge.TRUST], held.ca)]
+
+
+def test_an_edge_serves_no_certificate_a_box_of_its_range_could_not_be_told_to_trust(held):
     router = FakeEdge()
 
-    assert [edge.certified(router, held), edge.certified(router, held)] == [True, False]
-    assert [(sent.argv, sent.stdin) for sent in router.sent if sent.stdin] == [
-        ([edge.CERTIFICATE_TOOL], f"{held.chain.strip()}\n{held.key.strip()}\n")], (
-        "the key never travels in a command line ps shows")
+    with pytest.raises(RangeUnavailable, match="No space left"):
+        edge.certified(router, FakeRunner().answer("update-ca-certificates", "No space left", 1), held)
+    assert router.served == "placeholder", "the next start would take the range for one that trusts it"
 
 
 @pytest.mark.parametrize("answer, exit_code", [("CC:DD\n", 0), ("the key does not belong", 1)])

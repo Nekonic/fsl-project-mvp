@@ -305,6 +305,8 @@ def refresh(args: argparse.Namespace) -> str:
 
 def up(args: argparse.Namespace) -> str:
     cloud, environment = rebuild.load(args)
+    if args.replace:
+        before_a_replace()
     rebuild.sign_in(environment)
     address = rebuild.working_address(rebuild.standing_name(cloud.stack))
     if address is None or args.replace:
@@ -684,8 +686,6 @@ def main(argv: list[str]) -> int:
     elif args.action == "up" and args.refresh:
         refresh(args)
     elif args.action == "up":
-        if args.replace:
-            before_a_replace()
         address = up(args)
         print(f"the range is ready; the platform is at http://{address}:8000/")
     else:
