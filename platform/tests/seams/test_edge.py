@@ -142,12 +142,33 @@ def held(tmp_path):
 
 def test_the_edge_is_handed_the_certificate_on_stdin_only_while_it_serves_another(held):
     router, attacker = FakeEdge(), FakeRunner()
+    trusting = ["sh", "-c", edge.TRUST, "sh", held.fingerprint.replace(":", "")]
 
     assert [edge.certified(router, attacker, held), edge.certified(router, attacker, held)] == [True, False]
     assert [(sent.argv, sent.stdin) for sent in router.sent if sent.stdin] == [
-        (["sh", "-c", edge.TRUST], held.ca), ([edge.CERTIFICATE_TOOL], f"{held.chain.strip()}\n{held.key.strip()}\n")], (
+        (trusting, held.ca), ([edge.CERTIFICATE_TOOL], f"{held.chain.strip()}\n{held.key.strip()}\n")], (
         "the key never travels in a command line ps shows")
-    assert [(sent.argv, sent.stdin) for sent in attacker.sent] == [(["sh", "-c", edge.TRUST], held.ca)]
+    assert [(sent.argv, sent.stdin) for sent in attacker.sent] == [(trusting, held.ca)]
+
+
+def test_a_box_told_to_trust_a_new_ca_still_trusts_the_one_its_edge_serves_until_it_takes_the_new(tmp_path):
+    ours = [site_certificate(tmp_path / name, f"{name}.example.org") for name in ("old", "new")]
+    with host_box.running(tmp_path, {}, "true", ("update-ca-certificates", "openssl"), "--tmpfs",
+                          "/usr/local/share/ca-certificates") as name:
+        def box(argv, stdin=None):
+            done = subprocess.run(["docker", "exec", "-i", name, *argv], input=stdin, capture_output=True, text=True)
+            return Ran(done.returncode, done.stdout + done.stderr)
+
+        def accepted():
+            return [box(["openssl", "verify", "-CApath", "/etc/ssl/certs", f"/given/{one}/{edge.CHAIN}"]).ok
+                    for one in ("old", "new")]
+
+        seen = [accepted()]
+        for held in ours:
+            edge.trust(box, held)
+            seen.append(accepted())
+
+    assert seen == [[False, False], [True, False], [True, True]]
 
 
 def test_an_edge_serves_no_certificate_a_box_of_its_range_could_not_be_told_to_trust(held):

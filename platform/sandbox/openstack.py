@@ -1329,10 +1329,7 @@ class OpenStack:
         held = edge.held_certificate(self.build.range_tls)
         if held is None:
             raise Drifted(f"the platform holds no site certificate in {self.build.range_tls}")
-        try:
-            handed = edge.certified(self.runner(EDGE_ROLE), self.runner(ATTACKER_ROLE), held)
-        except RangeUnavailable as exc:
-            raise Drifted(f"slot {self.slot}'s edge did not take the site certificate: {exc}")
+        handed = edge.certified(self.runner(EDGE_ROLE), self.runner(ATTACKER_ROLE), held)
         done.append((self.declared.host(EDGE_ROLE), (f"serves the site certificate {held.fingerprint}"
                                                      + ("" if handed else ", already held"),)))
         return done

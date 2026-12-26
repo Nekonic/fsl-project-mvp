@@ -16,7 +16,7 @@ CERTIFICATE_TOOL = "/usr/local/sbin/edge-certificate"
 CA = "ca.pem"
 CHAIN = "fullchain.pem"
 KEY = "privkey.pem"
-TRUST = "cat > /usr/local/share/ca-certificates/range-sites.crt && update-ca-certificates --fresh"
+TRUST = 'cat > "/usr/local/share/ca-certificates/range-sites-$1.crt" && update-ca-certificates --fresh'
 PEM_END = "-----END CERTIFICATE-----"
 
 
@@ -117,8 +117,8 @@ def hand_certificate(router, held: Certificate) -> None:
         raise RangeUnavailable(f"the edge router serves {took[-120:]!r} after taking {held.fingerprint}")
 
 
-def trust(box, ca: str) -> None:
-    ran = box(["sh", "-c", TRUST], stdin=ca)
+def trust(box, held: Certificate) -> None:
+    ran = box(["sh", "-c", TRUST, "sh", held.fingerprint.replace(":", "")], stdin=held.ca)
     if not ran.ok:
         raise RangeUnavailable(f"a box could not take the sites' CA into its trust store: {ran.output.strip()[-300:]}")
 
@@ -127,6 +127,6 @@ def certified(router, attacker, held: Certificate) -> bool:
     if served_fingerprint(router) == held.fingerprint:
         return False
     for box in (attacker, router):
-        trust(box, held.ca)
+        trust(box, held)
     hand_certificate(router, held)
     return True

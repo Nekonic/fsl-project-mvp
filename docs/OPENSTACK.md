@@ -1215,7 +1215,9 @@ and 7 below); a changed `deploy/openstack/platform.yaml` or platform flavor
 read `GET /api/staff/range/` before their first change (`stop_while_held` in
 `bin/platform-rebuild`). While an allocation holds a slot, whoever opened it,
 they print each slot, its wargame and its allocation, and stop; `--interrupt`
-goes on over them. A refresh cuts the site for about a minute (on 2026-12-23
+goes on over them. A plain `up` does the same only when `platform.site_domain`
+changed: a range keeps the site name it was built with, and the certificate for
+the new domain does not fit it. A refresh cuts the site for about a minute (on 2026-12-23
 the containers were recreated from 06:35:06 to 06:35:43, and the launcher still
 got no answer at 06:35:48) and restarts the launcher, which ends every round with a launched bot; a replace is out for
 more than 10 minutes (§5.3). A platform that does not answer, or answers the
@@ -1253,7 +1255,8 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    new one beside it under the other name and deletes the failed one after the
    hand-over.
    (`--replace` replaces a working stack through `bin/platform-rebuild`, below.)
-4. It asks the VM over ssh whether it took its hand-over, whether or not the API
+4. When `platform.site_domain` is not the domain the VM holds, it stops here
+   while a range is held (above). It asks the VM over ssh whether it took its hand-over, whether or not the API
    answers, and then waits for the API. A container can answer before the
    password line is written, and a range build on it would fail. The hand-over
    is the step that gives a new VM the password, the range key and the store
@@ -2013,11 +2016,21 @@ The second number is 0 when the certificate was accepted.
 | What you see | Why | What to do |
 |---|---|---|
 | `cr-platform` restarts again and again, and its log says `CR_SITE_DOMAIN` `is empty` | `/opt/cr/openstack.env` names no site domain | `platform.site_domain` in `cloud.yaml`, then `bin/cloud up` |
-| a range's build fails with `did not take the site certificate`, or the platform logs it for a ready range | a box refused the CA, or `edge-certificate` refused the pair | read the message after it; the edge goes on serving the pair it had; for a ready range `sudo docker restart cr-platform` with no round running tries again |
+| a range's build fails with `was not set up in time: a box could not take the sites' CA` or `the edge router could not take the site certificate` | kali or infra refused it on every try until the build's time ran out | read the message after it, then build the range again |
+| the platform logs `did not take the site certificate` for a ready range | the same, once, when the platform started | nothing at once: the edge serves the pair it had, and the range trusts that pair's CA too, because each CA is a file of its own there. `sudo docker restart cr-platform` with no round running tries again |
 
 A platform VM made before 2026-12-27 and only refreshed since keeps the former
-public certificate's renewal. Remove it once:
-`sudo certbot delete --non-interactive --cert-name range-sites`. A replace leaves it behind by itself.
+public certificate's renewal and the Cloudflare token for it. Remove both once,
+on that VM:
+
+```sh
+sudo certbot delete --non-interactive --cert-name range-sites
+sudo rm -f /root/.secrets/cloudflare.ini
+```
+
+`up --replace` makes a VM without them. After either, delete the token in
+Cloudflare's dashboard, and its copy `~/.cache/fsl-work/cloudflare-dns-token`
+where `bin/cloud` runs: nothing here uses it any more.
 
 ## 6. The range (substrate openstack)
 

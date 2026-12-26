@@ -629,6 +629,24 @@ def test_a_plain_up_recreates_a_standing_platform_only_for_range_settings_cloud_
     assert vm.mode("opt/cr/openstack.env") == 0o600 and world.events[-1] == "cr-platform answers"
 
 
+def test_a_plain_up_moves_the_sites_to_another_domain_only_over_no_held_range_and_other_settings_over_one(world):
+    vm = world.stand()
+    world.held = 7
+    world.settings(max_ranges=3)
+    world.cloud("up")
+    document = yaml.safe_load((world.folder / "cloud.yaml").read_text())
+    document["platform"]["site_domain"] = "sites.example.org"
+    world.write("cloud.yaml", yaml.safe_dump(document))
+    before = vm.files()
+
+    with pytest.raises(SystemExit, match="(?s)so nothing was changed.*slot 1, w1, allocation 7$"):
+        world.cloud("up")
+
+    assert "CR_OPENSTACK_MAX_RANGES=3\n" in before["started/opt/cr/openstack.env"] and vm.files() == before
+    world.cloud("up", "--interrupt")
+    assert "CR_SITE_DOMAIN=sites.example.org\n" in vm.files("started")["opt/cr/openstack.env"]
+
+
 def test_a_refresh_moves_the_standing_vm_to_the_ref_and_keeps_every_setting_and_file_it_does_not_own(world):
     vm = world.stand()
     document = yaml.safe_load((world.folder / "cloud.yaml").read_text())

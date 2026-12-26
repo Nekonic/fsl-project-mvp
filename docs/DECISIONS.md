@@ -22623,7 +22623,8 @@ reached the sites then, over WireGuard, and only a public certificate opened the
 | The CA's key is deleted after that one signature | Nothing else is ever signed, and a new pair costs a restart |
 | The CA goes into the system trust store of kali and the infra, before the edge takes the certificate | curl, wget, Python and the customers' program go on checking it, on the role images of 2026-12-25 with no new bake. An edge that serves the certificate stands in a range that trusts it |
 | Each CA has a name of its own, and `update-ca-certificates --fresh` links it | A customers' program that runs while a rebuilt platform hands out a new CA looks a CA up by its name. With one name for all, it kept the old one and refused the site (tried with OpenSSL 3.5) |
-| `platform.site_domain` in `cloud.yaml`, empty in the example | `bin/cloud up` names the key and stops before it changes anything |
+| Each CA is a file of its own in the trust store | A range that takes a new CA and then drops off before its edge takes the new certificate goes on working with the old pair |
+| `platform.site_domain` in `cloud.yaml`, empty in the example | `bin/cloud up` names the key and stops before it changes anything. A changed domain also waits until no range is held: a standing range keeps the name it was built with |
 | A restored `/etc/letsencrypt` comes back without the lineage `range-sites` | Its renewal needs the Cloudflare plugin, which is gone, so `cr-certbot.service` would fail twice a day |
 
 certbot stays for a platform that ends its own public TLS (docs/OPENSTACK.md 5.7).

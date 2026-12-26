@@ -207,6 +207,26 @@ def test_a_range_s_edge_is_handed_the_site_certificate_on_stdin_and_the_build_sa
         configured(2, range_tls="/nowhere")
 
 
+def test_a_box_that_does_not_answer_while_it_is_told_to_trust_the_ca_leaves_the_build_to_try_again(
+        cloud, monkeypatch, tmp_path):
+    def dropped(host, command, stdin, timeout):
+        if "update-ca-certificates" in command[-1]:
+            raise openstack.RangeUnavailable(f"could not reach {host}")
+        return cloud.runner(host, command, stdin, timeout)
+
+    cloud.runner.answer(edge.CERTIFICATE_TOOL, f"{site_certificate(tmp_path / 'tls').fingerprint}\n")
+    cloud.runner.answer(f"{edge.CERTIFICATE_TOOL} --fingerprint", "placeholder\n")
+    slot, kept = fakecloud.adapter(cloud, slots=1, range_tls=str(tmp_path / "tls")), MemoryStore()
+    assert slot_builds.start(kept, time.time, 1, "w1")
+    slot_builds.started(kept, time.time, 1)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(openstack, "execute", dropped)
+        cut_off = slot_builds.advance(kept, time.time, slot).state
+
+    assert (cut_off, slot_builds.advance(kept, time.time, slot).state) == (slot_builds.CONFIGURING, slot_builds.IDLE)
+
+
 def test_every_server_of_every_range_is_checked_at_once(cloud, monkeypatch):
     built(cloud, "w1", "w2")
     openstack.forget()

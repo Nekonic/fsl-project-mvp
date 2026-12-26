@@ -87,8 +87,9 @@ def arguments(argv: list[str]) -> argparse.Namespace:
                         help="init: give the project user a new random password when no working "
                              "clouds.yaml entry holds its current one")
     parser.add_argument("--interrupt", action="store_true",
-                        help="go on although a learner holds a range; without it the command names the ranges "
-                             "held and stops before it changes anything")
+                        help="go on although a learner holds a range; without it a refresh, a replace, a "
+                             "down and an up that changes platform.site_domain name the ranges held and "
+                             "stop before they change anything")
     args = parser.parse_args(argv)
     if args.refresh and (args.action != "up" or args.replace):
         parser.error("--refresh goes only with up, and not with --replace")
@@ -312,7 +313,7 @@ def up(args: argparse.Namespace) -> str:
     if address is None or args.replace:
         address = rebuild.rebuild(cloud, environment, args.interrupt)
     else:
-        rebuild.resume(cloud, environment, address)
+        rebuild.resume(cloud, environment, address, args.interrupt)
     platform = Platform(address)
     imported = import_examples(platform)
     prepare(platform)

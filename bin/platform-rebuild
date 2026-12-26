@@ -970,12 +970,14 @@ def carry_range_settings(host, cloud) -> bool:
     return True
 
 
-def resume(cloud, environment: dict[str, str], address: str) -> None:
+def resume(cloud, environment: dict[str, str], address: str, interrupt: bool = False) -> None:
     range_key = Path(cloud.range_key).expanduser()
     identity = Path(cloud.key_file).expanduser()
     with tempfile.TemporaryDirectory() as scratch:
         host = Host("ubuntu", address, Path(scratch) / "known_hosts", identity)
         host.wait()
+        if f"CR_SITE_DOMAIN={cloud.site_domain}" not in held_range_settings(host):
+            stop_while_held(address, interrupt)
         if not hand_over_done(host):
             print(f"the platform VM at {address} never took its hand-over; doing it now")
             holding = holds_store(host)
