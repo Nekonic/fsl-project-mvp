@@ -278,7 +278,7 @@ def stock(gateway, config: WafConfig = WafConfig()) -> dict[str, str]:
     return {path: copied if path == setup else "" for path in config.files}
 
 
-ACCESS_RULE = re.compile(r"^(allow|deny)\s+(\S+)$")
+ACCESS_RULES = frozenset({"allow", "deny"})
 IP_MATCH = re.compile(r'^SecRule\s+REMOTE_ADDR\s+"(!?)@ipMatch\s+([^"]+)"\s+"([^"]*)"', re.IGNORECASE)
 DISRUPTIVE = re.compile(r"(?:^|,)\s*(deny|drop|block)\s*(?:,|$)", re.IGNORECASE)
 CHAINED = re.compile(r"(?:^|,)\s*chain\s*(?:,|$)", re.IGNORECASE)
@@ -291,34 +291,17 @@ class AccessBlock:
     rules: tuple[tuple[str, str], ...]
 
 
-def _statements(text: str) -> list[tuple[str, str]]:
-    kept = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
-    found, current = [], ""
-    for character in kept:
-        if character in ";{}":
-            found.append((" ".join(current.split()), character))
-            current = ""
-        else:
-            current += character
-    return found
-
-
 def access_blocks(text: str) -> list[AccessBlock]:
     stack: list[tuple[bool, list[tuple[str, str]]]] = [(False, [])]
-    closed: list[AccessBlock] = []
-    for statement, end in _statements(text):
+    closed: list[tuple[bool, list[tuple[str, str]]]] = []
+    for _, words, end, depth in _nginx_directives(text):
+        while len(stack) > max(depth, 0) + 1:
+            closed.append(stack.pop())
         if end == "{":
-            stack.append((statement.split()[:1] == ["location"], []))
-        elif end == "}":
-            if len(stack) > 1:
-                location, rules = stack.pop()
-                closed.append(AccessBlock(location=location, rules=tuple(rules)))
-        elif matched := ACCESS_RULE.match(statement):
-            stack[-1][1].append((matched.group(1), matched.group(2)))
-    while stack:
-        location, rules = stack.pop()
-        closed.append(AccessBlock(location=location, rules=tuple(rules)))
-    return [block for block in closed if block.rules]
+            stack.append((words[0] == "location", []))
+        elif end == ";" and len(words) == 2 and words[0] in ACCESS_RULES:
+            stack[-1][1].append((words[0], words[1]))
+    return [AccessBlock(location=location, rules=tuple(rules)) for location, rules in (*closed, *reversed(stack)) if rules]
 
 
 def _covers(argument: str, address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
