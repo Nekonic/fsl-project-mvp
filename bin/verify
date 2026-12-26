@@ -7,7 +7,7 @@ cd "$ROOT"
 
 PY="$ROOT/.venv/bin/python"
 FAILED=0
-DOCUMENT_TESTS="tests/seams/test_isolation_seams.py tests/seams/test_replaced_forms.py tests/training/round/test_second_processes.py"
+DOCUMENT_TESTS="tests/seams/test_isolation_seams.py tests/seams/test_reader_documents.py tests/seams/test_replaced_forms.py tests/training/round/test_second_processes.py"
 
 if [ "$#" != 0 ]; then
   echo "bin/verify takes no arguments; the live tests are bin/acceptance --only <modules>"

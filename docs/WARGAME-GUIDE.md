@@ -1,9 +1,116 @@
 # 워게임 만들기 가이드
 
-사이트 설치 명령을 파일에 적고 명령 하나를 돌리면 이미지가 됩니다. 관리자 화면에서 이름을 적고 그 이미지를 고르면
-문제까지 만들어집니다.
+사이트 하나를 OpenStack 이미지로 만들고, 그 이미지로 문제를 공개하는 순서입니다. 먼저 [시작하기 전에](#시작하기-전에)의 조건을
+확인하고, [연습](#연습-쇼핑몰-문제-만들기)을 순서대로 따라 합니다. 연습에 필요한 파일은 전부 이 문서에 있습니다. 그다음
+[내 사이트로 바꾸기](#내-사이트로-바꾸기)에서 연습 파일을 자기 사이트에 맞게 고칩니다.
 
-1. 폴더 `my-site`를 만들고 `install.sh`에 사이트를 설치하는 명령을 적습니다. 사이트 파일도 같은 폴더에 둡니다.
+## 시작하기 전에
+
+### OpenStack
+
+Kolla-Ansible 2025.1 이상으로 설치한 OpenStack에 다음 서비스가 있어야 합니다. Cinder, Octavia, Designate는 쓰지 않습니다.
+
+| 서비스 | DBA가 쓰는 곳 |
+|---|---|
+| Keystone | 로그인 |
+| Glance | 처음 이미지와 만든 이미지를 보관함 |
+| Nova, Placement | 이미지를 만드는 VM과 range의 VM을 띄움 |
+| Neutron | VM의 네트워크, 보안 그룹, floating IP |
+| Heat | range 하나를 VM 4대와 네트워크로 한 번에 만들고 지움 |
+
+프로젝트에는 다음이 있어야 합니다.
+
+| 항목 | 조건 |
+|---|---|
+| 처음 이미지 | Glance에 `ubuntu-24.04`가 `active` |
+| flavor | `dba.small`(1 vCPU, RAM 2 GB, 디스크 30 GB) |
+| 네트워크 | 인터넷으로 나가는 네트워크. 이미지를 만드는 VM이 여기서 패키지를 받음 |
+| 보안 그룹 | `cr-bake`. 개발 VM이 있는 서브넷에서 22번 포트로 들어오는 접속을 허용함 |
+| 남은 quota | 이미지를 만들 때 VM 1대, 점검할 때 VM 4대(모두 `dba.small`이면 4 vCPU, RAM 8 GB) |
+
+### DBA와 개발 VM
+
+- DBA가 설치되어 있고 관리자 계정으로 로그인됩니다. 설치 순서는 [README](../README.md#설치)에 있습니다.
+- 개발 VM이 있습니다. 개발 VM은 DBA와 같은 OpenStack 프로젝트에 띄운 Ubuntu VM이고, 이미지를 만드는 명령을 여기서 실행합니다. 없으면
+  README의 설치 4번대로 만듭니다.
+- 개발 VM의 홈 폴더에 이 저장소(`~/fsl-project-mvp`)와 `uv`가 있습니다.
+- 개발 VM에 파일 3개가 있습니다. `~/fsl-project-mvp/deploy/openstack/cloud.yaml`, `~/.config/openstack/clouds.yaml`,
+  `~/.ssh/fsl_claude`입니다. README의 설치 4번이 이 파일들을 복사합니다.
+
+### 확인
+
+개발 VM에서 실행합니다.
+
+```bash
+cd ~/fsl-project-mvp
+export OS_CLOUD=fsl-range
+ls deploy/openstack/cloud.yaml ~/.config/openstack/clouds.yaml ~/.ssh/fsl_claude
+uv run openstack catalog list -f value -c Name
+uv run openstack image show ubuntu-24.04 -f value -c status
+uv run openstack flavor show dba.small -f value -c name
+uv run openstack security group show cr-bake -f value -c name
+uv run openstack limits show --absolute -f value | grep -i -E 'instances|cores|ram'
+```
+
+| 명령 | 나와야 하는 결과 |
+|---|---|
+| `ls` | 파일 3개의 이름. `No such file`이 나오면 README의 설치 4번을 다시 함 |
+| `catalog list` | `keystone`, `glance`, `nova`, `placement`, `neutron`, `heat`가 모두 있음 |
+| `image show` | `active` |
+| `flavor show` | `dba.small` |
+| `security group show` | `cr-bake`. `No SecurityGroup found`가 나오면 1.4의 명령으로 만듦 |
+| `limits show` | `total_`로 시작하는 값에서 `used`가 붙은 값을 빼면 VM 4대, 4 vCPU, RAM 8192 MB 이상 남음 |
+
+## 연습: 쇼핑몰 문제 만들기
+
+상품 목록만 있는 작은 쇼핑몰로 문제를 만듭니다. 주소의 `sort` 값이 SQL에 그대로 들어가므로, 공격자는 SQL 인젝션으로 회원의
+비밀번호 해시를 빼낼 수 있습니다. 순서를 익히려고 만든 사이트이므로 공개한 채로 두지 말고 연습이 끝나면 지웁니다.
+
+1번부터 5번까지는 개발 VM에서, 6번부터는 브라우저에서 합니다. 다 만들면 폴더는 다음과 같습니다.
+
+```text
+~/my-shop/
+├── site/
+│   └── index.php    쇼핑몰 화면
+├── site.sql         쇼핑몰의 DB
+├── install.sh       위의 2개를 서버에 설치하는 명령
+└── image.yaml       어떤 데이터를 빼내면 탈취인지 알려 주는 설정
+```
+
+1. 폴더를 만들고 쇼핑몰 화면인 `~/my-shop/site/index.php`를 씁니다.
+
+   ```bash
+   mkdir -p ~/my-shop/site
+   nano ~/my-shop/site/index.php
+   ```
+
+   ```php
+   <?php
+   $db = new mysqli("localhost", "shop", "shop", "shop");
+   $rows = $db->query("SELECT id, name, price FROM items ORDER BY " . ($_GET["sort"] ?? "id"));
+   echo "<h1>Shop</h1><a href='/?sort=price'>price</a> <a href='/?sort=name'>name</a><ul>";
+   foreach ($rows as $row) echo "<li>" . htmlspecialchars($row["name"]) . " " . $row["price"] . "</li>";
+   echo "</ul>";
+   ```
+
+2. DB를 만드는 `~/my-shop/site.sql`을 씁니다. DB 이름은 `shop`이고, 상품은 `items` 테이블에, 회원은 `users` 테이블에 있습니다. `password`
+   열의 값이 비밀번호 해시입니다.
+
+   ```sql
+   CREATE DATABASE shop;
+   USE shop;
+   CREATE USER shop@localhost IDENTIFIED BY 'shop';
+   GRANT SELECT ON shop.* TO shop@localhost;
+   CREATE TABLE items (id INT PRIMARY KEY, name VARCHAR(50), price INT);
+   INSERT INTO items VALUES (1,'keyboard',30000),(2,'mouse',15000),(3,'monitor',210000);
+   CREATE TABLE users (id INT PRIMARY KEY, username VARCHAR(50), password VARCHAR(100));
+   INSERT INTO users VALUES (1,'admin','1d0d03fdc61ecd5ba23472ce93a386e321f074788cb00fb9c7e3ed0f6048a4e3');
+   INSERT INTO users VALUES (2,'user1','307074c83f487a7155039c08f00717e613546f8f0b49a4b1fb03e08dafc0db7f');
+   INSERT INTO users VALUES (3,'user2','800befb1d39b090270e00dc150fd08e7f02d4f6c84cd844493bdee60190c4bf3');
+   ```
+
+3. 설치 명령인 `~/my-shop/install.sh`를 씁니다. 5번에서 `bin/bake`가 새 VM에 `my-shop` 폴더를 올리고, 그 폴더 안에서 이 파일을 root로 한 번
+   실행합니다.
 
    ```bash
    #!/bin/sh
@@ -14,38 +121,95 @@
    mariadb < site.sql
    ```
 
-2. 같은 폴더의 `image.yaml`에 공격자가 노리는 데이터를 찍는 명령을 한 줄로 적습니다.
+   웹 서버와 DB를 설치하고, Apache의 기본 화면을 지우고, 1번의 화면을 웹 폴더에 복사하고, 2번의 SQL로 DB를 만듭니다.
+
+4. 탈취로 볼 데이터를 정하는 `~/my-shop/image.yaml`을 씁니다. 이 문제에서 공격자가 노리는 데이터는 회원의 비밀번호 해시입니다.
 
    ```yaml
    values: mariadb -N shop -e "SELECT username, password FROM users"
    ```
 
-3. 개발 VM의 저장소 폴더에서 이미지를 만듭니다. 개발 VM을 처음 쓴다면 1.4의 준비부터 합니다.
+   `values:` 뒤는 서버에서 실행할 명령입니다. 플랫폼은 라운드를 시작할 때마다 이 명령을 쇼핑몰 서버에서 root로 실행합니다. 명령은 다음 3줄을
+   출력합니다.
 
-   ```bash
-   uv run bin/bake ~/my-site
+   ```text
+   admin   1d0d03fdc61ecd5ba23472ce93a386e321f074788cb00fb9c7e3ed0f6048a4e3
+   user1   307074c83f487a7155039c08f00717e613546f8f0b49a4b1fb03e08dafc0db7f
+   user2   800befb1d39b090270e00dc150fd08e7f02d4f6c84cd844493bdee60190c4bf3
    ```
 
-4. 관리자 화면의 워게임에서 추가를 누르고, 이름을 적고, 방금 만든 이미지를 고르고, 만들기를 누릅니다. 점검을 통과하면
-   문제가 공개됩니다.
+   플랫폼은 이 출력을 정답으로 씁니다. 공격자가 빼낸 데이터에 이 해시가 1개라도 있으면 결과에 탈취 O가 나옵니다. 명령에 나오는 이름은 앞에서 만든
+   이름입니다.
 
-도커로 도는 사이트는 `install.sh` 대신 `compose.yaml`을 두고, `values` 명령 앞에 `docker compose exec -T <서비스>`를
-붙입니다. 3번과 4번은 같습니다.
+   | 명령의 부분 | 뜻 |
+   |---|---|
+   | `mariadb` | 3번에서 설치한 DB의 접속 명령 |
+   | `-N` | 출력에서 열 이름 줄을 뺌 |
+   | `shop` | 2번에서 만든 DB 이름 |
+   | `users` | 2번에서 만든 회원 테이블 |
+   | `username, password` | 첫 열은 값의 이름, 둘째 열은 정답 값 |
+
+5. 이미지를 만듭니다. 저장소 폴더에서 실행하고, 끝에는 1번에서 만든 폴더를 적습니다. 9분 걸렸습니다(2026-12-26).
+
+   ```bash
+   cd ~/fsl-project-mvp
+   uv run bin/bake ~/my-shop
+   ```
+
+   `reset prints 3 values`의 3은 4번 명령이 출력한 줄 수입니다. 마지막 줄에 만든 이미지의 이름이 나옵니다.
+
+   ```text
+   the site answers 200 on port 80 after a reboot
+   reset prints 3 values in 1 s
+   all 9 checks passed
+   image my-shop-20261226-191959, id f8295600-…: pick it as the wargame's image on the staff screen
+   ```
+
+6. 브라우저에서 DBA에 관리자로 로그인합니다. 상단 메뉴의 관리자를 누르고, 워게임 목록 위의 추가를 누릅니다. 이름에 `쇼핑몰`을 적고, 이미지에서
+   5번의 마지막 줄에 나온 이름을 고르고, 만들기를 누릅니다.
+7. 플랫폼이 그 이미지로 range를 띄워 점검합니다. 통과하면 문제가 공개되고 그 문제가 열립니다.
+8. 그 화면에서 직접 해보기를 누릅니다. range가 준비되면 Agent를 고르고, 역할은 공격을 고르고, 시작을 누릅니다. Kali 터미널에서 쇼핑몰을 공격해
+   해시를 빼낸 뒤 제출에 붙여 넣습니다. 라운드가 끝난 뒤 결과에 탈취 O가 나오면 다 된 것입니다.
+
+   ```bash
+   sqlmap -u 'https://w<번호>.range.fsl.aps.or.kr/?sort=id' -p sort --batch -D shop -T users --dump
+   ```
+
+9. 연습이 끝나면 워게임을 지웁니다(4절).
+
+## 내 사이트로 바꾸기
+
+연습 폴더를 복사해서 다음 파일을 고칩니다. 5번부터의 순서는 같습니다.
+
+| 파일 | 고칠 내용 |
+|---|---|
+| `site/`, `site.sql` | 자기 사이트의 파일과 DB 덤프로 바꿈 |
+| `install.sh` | 자기 사이트의 설치 명령으로 바꿈 |
+| `image.yaml` | 자기 사이트의 DB, 테이블, 열 이름으로 바꿈 |
+
+`image.yaml`에 적을 수 있는 설정을 모두 쓰면 다음과 같습니다. `values`만 꼭 적고, 나머지는 여기 적힌 값이 기본값이라 같으면 지워도 됩니다.
 
 ```yaml
-services:
-  web:
-    image: ghcr.io/<계정>/my-site
-    ports: ["80:80"]
+base: ubuntu-24.04
+user: ubuntu
+port: 80
+flavor: dba.small
+values: mariadb -N shop -e "SELECT username, password FROM users"
 ```
+
+도커로 도는 사이트도 됩니다. `install.sh` 대신 `compose.yaml`을 두고, `values` 명령 앞에 `docker compose exec -T <서비스>`를 붙입니다. 다음은 DB
+서비스 이름이 `db`인 게시판의 `image.yaml`입니다.
 
 ```yaml
-values: docker compose exec -T web cat /data/members.txt
+values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT username, password FROM auth_user"
 ```
 
-이미 만든 OpenStack 이미지가 있으면 Glance에 올리고 4번부터 합니다. 이미지가 맞춰야 할 내용은 아래 표에 있습니다.
+이미 만든 OpenStack 이미지가 있으면 Glance에 올리고 연습의 6번부터 합니다. 이미지가 맞춰야 할 내용은
+[range 안의 target VM](#range-안의-target-vm)에 있습니다.
 
-아래는 단계마다 더 정할 수 있는 내용과 막힐 때 볼 내용입니다. 예제는 워게임 1(커뮤니티 게시판)과 워게임 2(동아리
+## 자세한 설명
+
+여기부터는 단계마다 더 정할 수 있는 내용과 막힐 때 볼 내용입니다. 예제는 워게임 1(커뮤니티 게시판)과 워게임 2(동아리
 웹사이트)이고, 폴더는 `wargames/w1/image/`와 `wargames/w2/image/`입니다.
 
 | 단계 | 하는 일 | 어디서 |

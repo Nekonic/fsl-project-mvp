@@ -152,6 +152,8 @@ against what the code now does, and fix the drift. `README.md` and
 agent that reads the diff before gate 2 also lists the doc-versus-code
 contradictions in the touched area; apply what it finds. Prose copies of
 numbers go stale — point at the source instead of restating it.
+`README.md` and `docs/WARGAME-GUIDE.md` hold only what a newcomer does and needs
+for it: drift there is fixed by deleting before rewording (`korean-slop`, section 5).
 
 ## The visual review (gate 2)
 

@@ -8,7 +8,7 @@
 |---|---|
 | 점수 정의 | `docs/DECISIONS.md` 맨 위 "Scoring"과 "Defence" |
 | 지켜야 할 것, 작업 방식 | `CLAUDE.md` |
-| 설치, 사용법, 운영 명령, 포트, 백업과 복원 | `README.md` |
+| 설치, 사용법, 운영 명령, 백업과 복원 | `README.md` |
 | 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 재구축 | `docs/OPENSTACK.md` |
 | 워게임 만들기: target 이미지(서비스, 판정 파일, Glance 저장), 워게임 화면, 점검, 문제와 직접 해보기, 막힐 때 | `docs/WARGAME-GUIDE.md` |
 | 클라우드 현재 상태 | `docs/state/now.md` |
@@ -34,7 +34,7 @@
 할당, posture, 출발지 같은 낱말의 뜻은 아래 "용어" 절에 있습니다.
 
 1. 운영자가 문제를 눌러 그 워게임의 할당을 열고(`POST /api/allocations/`) range 하나를 받음. 준비된 range가 없으면 그때
-   만들기 시작하고 할당은 `ready: false`로 열림(걸리는 시간은 `docs/state/now.md`의 "누른 뒤 준비까지").
+   만들기 시작하고 할당은 `ready: false`로 열림(걸리는 시간은 `docs/state/now.md`).
 2. 운영자가 그 할당 위에 라운드를 만듦. 문제, 매치업, 플레이어를 정함(문제는 Agent 매치업에 꼭 있어야 함).
 3. 운영자가 라운드를 시작하면 플랫폼이 다음을 준비함.
    - 라운드가 쓸 문제를 고정함. 문제 없이 연 `pvp`와 `sandbox`는 워게임을 고정함.

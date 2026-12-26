@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = "openapi: 3.0.3\ninfo:\n  title: exported\n"
-READ_DOCUMENTS = ["tests/seams/test_isolation_seams.py", "tests/seams/test_replaced_forms.py",
+READ_DOCUMENTS = ["tests/seams/test_isolation_seams.py", "tests/seams/test_reader_documents.py", "tests/seams/test_replaced_forms.py",
                   "tests/training/round/test_second_processes.py"]
 UNIT_FILES = ["tests/domain/test_rules.py", "tests/test_b.py", *READ_DOCUMENTS]
 

@@ -103,6 +103,13 @@ tag. Nothing from this record goes into the repo's documents with its hash.
    of step with the code at the candidate (`README.md`, `CLAUDE.md`,
    `docs/ARCHITECTURE.md`, `docs/STATE.md`, `docs/state/now.md`,
    `docs/OPENSTACK.md`, the skills). Zero, or fix and review again.
+   A wrong sentence in `README.md` or `docs/WARGAME-GUIDE.md` is deleted or
+   shortened, never qualified: a detail goes to `docs/OPENSTACK.md` or
+   `docs/ARCHITECTURE.md`. Then an agent that is given only that file reads it
+   from the top as a newcomer and lists every sentence it cannot understand
+   from what came before, or that gives it nothing to do; those go too. Why:
+   from 12-10 to 12-26 these reviews took the README from 359 lines to 607,
+   and every sentence the user then named had come in with one of them.
 
 6. **Tag and gate 2.** `git tag -a <tag> <commit> -m <tag>` and
    `git push origin <tag>`; the pre-push hook runs `bin/release-check`. Then
