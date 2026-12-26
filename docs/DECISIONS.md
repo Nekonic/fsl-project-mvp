@@ -22609,3 +22609,22 @@ Measured on 2026-12-26: a shop of `install.sh` and one `values` line was an imag
 9 s and the next on the same range in 35 s. w1 and w2 baked from their shorter folders passed 32 and 22 checks. Three bakes
 at once filled the one compute node's disk (99 % of the time waiting), so they run one at a time. Not checked: a Windows
 image.
+
+## 2026-12-27 — The README is written for someone who has nothing else, and was installed from once (user-orders #290, #291, #292)
+
+The user, reading the README: "왜 슬롭인지, 왜 지금까지 슬롭관련된걸 많이 하네스 업데이트를 했는데 왜 이런슬롭이 나왔고
+앞으로 어떻게 바꿀지 생각해봐". The file had gone from 359 lines on 2026-12-10 to 607 on 2026-12-26. Each document review held it against
+the code and mended a wrong sentence with one more condition, and the wording rules listed bad words, for screens and
+replies. Nobody asked whether a first reader needs or understands a sentence.
+
+| Choice | Reason |
+|---|---|
+| The README keeps what an installer or a user does; design goes to ARCHITECTURE, detail to OPENSTACK, tests to DEVELOPMENT | 607 lines became 334 |
+| The last read before a release is an agent's with the README alone | On the first rewrite it named more than 60 sentences its writer had passed |
+| `test_reader_documents.py` holds the length, the pronouns and the named phrases | A later review that adds a line meets it |
+| The wargame guide opens with what the cloud must have, then one practice site from an empty folder to a solved problem | The user: "논리적으로 철저히 잘못쓴거라고". It had shown a command over tables that no earlier step had made |
+
+The install ran on this cloud with every stack of the platform deleted, from a fresh clone and five images baked on a VM of its own
+(kali 51 min, waf 27, infra 7, w1 12, w2 10). `up` stopped after 52 min for want of the site certificate, which the entry on
+the certificate removes, and the second `up` ended 19 min later with both examples passed and a ready range for each. One
+round was played on each. Not run: `bin/cloud init`, which needs the controller's admin sign-in.
