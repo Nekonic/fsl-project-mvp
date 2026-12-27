@@ -41,7 +41,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - CRS 920350 is removed at the WAF. (2026-11-25)
 - The WAF audit record carries no response body (`SecAuditLogParts ABCFHJZ`) and drops the request body over 32 KiB (rule 200008); the log path to Elasticsearch carries a record up to 4 MiB: rsyslog `maxMessageSize` 4m on the WAF and the infra, TCP from the infra to the collector on 5140, and filebeat's `max_message_size` 4MiB. (2026-12-07, 2026-12-12)
 - An attacker origin is spent the moment a WAF version the defender reloaded goes live with an nginx `deny` that covers it, whether or not a request met the deny, and keeps that first moment; a version whose `deny` covers a customer address (`deny all;`) is put back and spends nothing, an AI defender's too, though only a person's counts a mistake; in a wargame with no benign requests it is not put back and spends; a CRS refusal, a ModSecurity `@ipMatch` and `limit_req` spend nothing, and nothing is read from the WAF error log. (2026-11-29, 2026-12-13, 2026-12-25, 2026-12-26)
-- The defender's Kibana shows only logs from the round's start, searches (an allow-list of the parameters, body keys and aggregations Discover sends, and no runtime field named `@timestamp`) and value suggestions alike, also for a staff member who defends; it stays open after the round's end, with its refresh paused when it is opened then, until the range is returned or a newer round starts on it, and an open pane then says so in one line within 10 s; the result page's 로그 보기 leads the defender back to it while it is open; the red team's commands are in an index the defender cannot read. (2026-12-08, 2026-12-23)
+- The defender's Kibana shows only logs from the round's start, searches (an allow-list of the parameters, body keys and aggregations Discover and the map's point layer send, and no runtime field named `@timestamp`) and value suggestions alike, also for a staff member who defends; it stays open after the round's end, with its refresh paused when it is opened then, until the range is returned or a newer round starts on it, and an open pane then says so in one line within 10 s; the result page's 로그 보기 leads the defender back to it while it is open; the red team's commands are in an index the defender cannot read. Its spaces have Discover and Maps, with one saved map of where the round's alerts came from. (2026-12-08, 2026-12-23, 2026-12-27)
 
 ### Attack and bots
 
@@ -22850,3 +22850,20 @@ written as the attacker's own actions in order, so the list was the way to the a
   key is refused with `unknown_field` at `document.missions`, as `docker` was when it went: delete the key and import again.
 
 Replaces: `note_missions|MISSIONS_NOTED|MissionsEditor|MissionLine|staff\.round\.mission|not_a_check`
+
+## 2026-12-27 — The defender's Kibana has Maps (user-orders #308)
+
+The user on 2026-12-27, told that the map opened only in the admin's Kibana: "아니 지도기능을 왜 꺼놔? 야 당장 정상화시켜". Cause: on
+2026-10-18 every feature but Discover was turned off in a learner's space, to keep one session's logs from another, and Maps went
+with the rest; nobody had asked for it to go. The gate that came later reads every search, so the map needs no closed door.
+
+- `SPACE_FEATURES_OFF` no longer lists `maps`. `ensure_session_view` writes a map beside the data view and the saved search, and
+  the data view has a runtime `geo_point`, `source_location`, made of `src_geo.location.lat` and `.lon`, so no index is mapped
+  anew.
+- Opened in a browser, the map sent one kind of call the gate refused: a search with a `composite` aggregation over one
+  `geotile_grid`, and `geo_bounds` for the button that fits the map to its data. A clusters layer a learner adds, which only
+  counts, asks for the `geotile_grid` alone. The gate allows those with the settings Maps sends, and a `composite` over anything
+  else stays refused. The search is still rewritten to begin at the round's start.
+- `internal/maps/*` stays refused: its tile calls name an index in the query string and answer in a binary form. So a layer of
+  hexagons or a heat map draws nothing, and the saved map uses points.
+- Saving a changed map is refused, as saving a changed search is.

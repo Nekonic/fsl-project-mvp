@@ -7,6 +7,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
+from cr import strings
 from cr.config import KibanaConfig, build
 
 BASE_PATH = "/kibana"
@@ -15,6 +16,13 @@ ALERT_SEARCH = "alerts"
 SESSION_COLUMNS = ("rule_id", "rule", "source_ip", "log_source", "event_type", "url", "status")
 SESSION_SEARCH = "events"
 SESSION_SEARCH_TITLE = "Events"
+SESSION_MAP = "attack-map"
+SOURCE_PLACE = "source_location"
+ALERTS = 'event_type : "alert"'
+WHOLE_WORLD = {"zoom": 1.15, "center": {"lon": 15, "lat": 22}}
+MAP_VIEW_REFERENCE = "layer_1_source_index_pattern"
+ATTACK_DOT = "#E5484D"
+DOT_EDGE = "#FFFFFF"
 SETTINGS = {
     "defaultRoute": f"/app/discover#/view/{ALERT_SEARCH}", "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
     "doc_table:highlight": False,
@@ -33,7 +41,7 @@ SPACE_SETTINGS = {
 }
 SPACE_FEATURES_OFF = (
     "enterpriseSearch", "enterpriseSearchApplications", "enterpriseSearchAnalytics", "searchSynonyms",
-    "searchQueryRules", "dashboard", "canvas", "maps", "ml", "logs", "visualize", "infrastructure", "apm", "uptime",
+    "searchQueryRules", "dashboard", "canvas", "ml", "logs", "visualize", "infrastructure", "apm", "uptime",
     "siemV2", "securitySolutionCasesV3", "securitySolutionTimeline", "securitySolutionNotes", "observabilityCasesV3",
     "slo", "dev_tools", "advancedSettings", "indexPatterns", "filesManagement", "savedObjectsManagement",
     "savedObjectsTagging", "osquery", "actions", "generalCasesV3", "guidedOnboardingFeature", "rulesSettings",
@@ -113,6 +121,16 @@ AGGREGATIONS_DISCOVER_SENDS = {
     "stats": frozenset({"field"}),
     "percentiles": frozenset({"field", "percents", "keyed"}),
 }
+GRID_CELL = "geotile_grid"
+GRID_CELL_SETTINGS = frozenset({"bounds", "field", "precision"})
+AGGREGATIONS_MAPS_SENDS = {
+    GRID_CELL: GRID_CELL_SETTINGS | {"size", "shard_size"},
+    "geo_centroid": frozenset({"field"}),
+    "geo_bounds": frozenset({"field"}),
+}
+AGGREGATIONS_SENT = AGGREGATIONS_DISCOVER_SENDS | AGGREGATIONS_MAPS_SENDS
+GRID_AGGREGATION = "composite"
+GRID_SETTINGS = frozenset({"size", "sources", "after"})
 FILTER_AGGREGATION = "filter"
 EMPTY_BUCKETS_FROM_BOUNDS = frozenset({"date_histogram", "histogram"})
 SUGGESTED_BY_AGGREGATION = "terms_agg"
@@ -357,6 +375,14 @@ def shared_runtime(ndjson):
     raise Refused(f"the saved objects hold no {DATA_VIEW} data view to take the runtime fields from")
 
 
+def source_place_script():
+    lat, lon = "doc['src_geo.location.lat']", "doc['src_geo.location.lon']"
+    return (
+        "if (doc.containsKey('src_geo.location.lat') && doc.containsKey('src_geo.location.lon') "
+        f"&& {lat}.size() > 0 && {lon}.size() > 0) {{ emit({lat}.value, {lon}.value); }}"
+    )
+
+
 def session_view(pattern, waf, runtime):
     fields = dict(runtime) | {
         "rule": {"type": "keyword", "script": {"source": rule_script()}},
@@ -364,6 +390,7 @@ def session_view(pattern, waf, runtime):
         "log_source": {"type": "keyword", "script": {"source": log_source_script()}},
         "source_ip": {"type": "keyword",
                       "script": {"source": error_source_ip_script(runtime["source_ip"]["script"]["source"])}},
+        SOURCE_PLACE: {"type": "geo_point", "script": {"source": source_place_script()}},
         "sensor": {"type": "keyword", "script": {"source": sensor_script(waf)}},
         "request_headers": {"type": "keyword", "script": {"source": request_headers_script()}},
         "request_body": {"type": "keyword", "script": {"source": request_body_script()}},
@@ -425,13 +452,77 @@ def session_search(view):
     }
 
 
+def session_map_id(view_id):
+    return f"{SESSION_MAP}-{view_id}"
+
+
+def _fixed(**options):
+    return {"type": "STATIC", "options": options}
+
+
+def _world_layer():
+    return {
+        "id": "world", "label": None, "type": "EMS_VECTOR_TILE", "alpha": 1, "visible": True, "minZoom": 0, "maxZoom": 24,
+        "includeInFitToBounds": True, "locale": "autoselect",
+        "sourceDescriptor": {"type": "EMS_TMS", "isAutoSelect": True},
+        "style": {"type": "EMS_VECTOR_TILE", "color": ""},
+    }
+
+
+def _attack_layer():
+    return {
+        "id": "sources", "label": strings.line("kibana.map.source_ip"), "type": "GEOJSON_VECTOR", "joins": [], "alpha": 0.8, "visible": True,
+        "minZoom": 0, "maxZoom": 24, "includeInFitToBounds": True,
+        "sourceDescriptor": {
+            "type": "ES_GEO_GRID", "id": "alerts-by-place", "geoField": SOURCE_PLACE, "requestType": "point",
+            "resolution": "MOST_FINE", "applyGlobalQuery": True, "applyGlobalTime": True, "applyForceRefresh": True,
+            "indexPatternRefName": MAP_VIEW_REFERENCE,
+            "metrics": [
+                {"type": "count", "label": strings.line("kibana.map.alerts")},
+                {"type": "terms", "field": "source_ip", "label": strings.line("kibana.map.source_ip")},
+                {"type": "terms", "field": "src_geo.country_name", "label": strings.line("kibana.map.country")},
+            ],
+        },
+        "style": {"type": "VECTOR", "isTimeAware": True, "properties": {
+            "fillColor": _fixed(color=ATTACK_DOT), "lineColor": _fixed(color=DOT_EDGE), "lineWidth": _fixed(size=1),
+            "icon": _fixed(value="marker"), "iconOrientation": _fixed(orientation=0),
+            "iconSize": {"type": "DYNAMIC", "options": {
+                "minSize": 5, "maxSize": 14, "field": {"name": "doc_count", "origin": "source"},
+                "fieldMetaOptions": {"isEnabled": False, "sigma": 3},
+            }},
+            "labelText": _fixed(value=""), "labelColor": _fixed(color="#000000"), "labelSize": _fixed(size=14),
+            "labelBorderColor": _fixed(color=DOT_EDGE), "symbolizeAs": {"options": {"value": "circle"}},
+            "labelBorderSize": {"options": {"size": "SMALL"}},
+        }},
+    }
+
+
+def session_map(view):
+    return {
+        "type": "map",
+        "id": session_map_id(view["id"]),
+        "attributes": {
+            "title": strings.line("kibana.map.title"),
+            "description": "",
+            "layerListJSON": json.dumps([_world_layer(), _attack_layer()]),
+            "mapStateJSON": json.dumps({**WHOLE_WORLD, "query": {"language": "kuery", "query": ALERTS}, "filters": [],
+                                        "settings": {"projection": "mercator"}}),
+            "uiStateJSON": json.dumps({"isLayerTOCOpen": False, "openTOCDetails": []}),
+        },
+        "references": [{"id": view["id"], "name": MAP_VIEW_REFERENCE, "type": "index-pattern"}],
+        "managed": False,
+        "coreMigrationVersion": "8.8.0",
+        "typeMigrationVersion": "8.4.0",
+    }
+
+
 def ensure_session_view(pattern, waf, config: KibanaConfig, send=None):
     try:
         with open(config.objects, "rb") as objects:
             view = session_view(pattern, waf, shared_runtime(objects.read()))
         send = send or send_json
         ensure_space(config.url, view["id"], send)
-        lines = "\n".join(json.dumps(found) for found in (view, session_search(view))).encode()
+        lines = "\n".join(json.dumps(found) for found in (view, session_search(view), session_map(view))).encode()
         imported = send(import_request(space_base(config.url, view["id"]), lines))
         if not imported.get("success"):
             raise Refused(f"Kibana refused the data view for {pattern}: {imported.get('errors')}")
@@ -536,14 +627,31 @@ def _aggregation_refusal(aggregation):
     return refused or next((found for found in nested if found), None)
 
 
+def _grid_refusal(settings):
+    if not isinstance(settings, dict) or set(settings) - GRID_SETTINGS:
+        return "a composite aggregation here is the grid of a map alone"
+    sources = settings.get("sources")
+    if not isinstance(sources, list) or len(sources) != 1 or not _grid_cell(sources[0]):
+        return "a composite aggregation here splits by one map grid alone"
+    return None
+
+
+def _grid_cell(source):
+    named = list(source.values()) if isinstance(source, dict) else []
+    cell = named[0].get(GRID_CELL) if len(named) == 1 and isinstance(named[0], dict) and len(named[0]) == 1 else None
+    return isinstance(cell, dict) and set(cell) <= GRID_CELL_SETTINGS
+
+
 def _settings_refusal(kind, settings):
     if kind == FILTER_AGGREGATION:
         return None if isinstance(settings, dict) else "a filter aggregation takes one query"
-    if kind not in AGGREGATIONS_DISCOVER_SENDS:
-        return f"a {kind} aggregation is not one Discover sends"
+    if kind == GRID_AGGREGATION:
+        return _grid_refusal(settings)
+    if kind not in AGGREGATIONS_SENT:
+        return f"a {kind} aggregation is not one Discover or Maps sends"
     if not isinstance(settings, dict):
         return f"a {kind} aggregation takes an object of settings"
-    unknown = set(settings) - AGGREGATIONS_DISCOVER_SENDS[kind]
+    unknown = set(settings) - AGGREGATIONS_SENT[kind]
     if unknown:
         return f"a {kind} aggregation here takes no {sorted(unknown)[0]!r}"
     if kind not in EMPTY_BUCKETS_FROM_BOUNDS and "min_doc_count" in settings and not _at_least_one(

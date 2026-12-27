@@ -16,6 +16,8 @@ HISTOGRAM = {"date_histogram": {"field": "@timestamp", "fixed_interval": "30s", 
                                 "extended_bounds": {"min": 1765152000000, "max": 1765155600000}}}
 VIEW_FIELDS = {"rule": {"type": "keyword"}, "request_header": {"type": "composite"}}
 EARLIER_LOGS = {"top_hits": {"size": 100, "sort": [{"@timestamp": "asc"}]}}
+ON_THE_MAP = {"geotile_grid": {"field": "source_location", "precision": 6, "bounds": {
+    "top_left": [-180, 85.05113], "bottom_right": [180, -66.51326]}}}
 ANOTHER_SLOT_S = {"terms": {"source_ip": {"index": "logs-2-sensors", "id": "x", "path": "src_ip"}}}
 
 
@@ -29,6 +31,12 @@ def counting(**aggs):
 
 def terms(**settings):
     return {"t": {"terms": {"field": "url", **settings}}}
+
+
+def placed(source=ON_THE_MAP, **settings):
+    return {"compositeSplit": {"composite": {"size": 5957, "sources": [{"gridSplit": source}], **settings}, "aggs": {
+        "gridCentroid": {"geo_centroid": {"field": "source_location"}},
+        "terms_of_source_ip": {"terms": {"size": 1, "shard_size": 5, "field": "source_ip"}}}}}
 
 
 def one_document(backing):
@@ -79,8 +87,15 @@ def refusal(method, route, sent, patterns):
     ("POST", ESE, searching(params={"size": 0, "track_total_hits": 1}, timeout="20s", aggs={
         "earliest_timestamp": {"min": {"field": "@timestamp", "format": "strict_date_optional_time"}},
         "latest_timestamp": {"max": {"field": "@timestamp", "format": "strict_date_optional_time"}}})),
+    ("POST", "api/content_management/rpc/get", {"contentTypeId": "map", "id": "attack-map-soc-logs-1", "version": 1}),
+    ("POST", ESE, searching({"bool": {"filter": [{"exists": {"field": "source_location"}}, {"geo_bounding_box": {
+        "source_location": {"top_left": [-180, 85.5], "bottom_right": [180, -66.5]}}}]}}, size=0, aggs=placed())),
+    ("POST", ESE, counting(**placed(after={"gridSplit": "6/33/21"}))),
+    ("POST", ESE, counting(gridSplit={"geotile_grid": {**ON_THE_MAP["geotile_grid"], "size": 10000, "shard_size": 10000},
+                                      "aggs": {"gridCentroid": {"geo_centroid": {"field": "source_location"}}}})),
+    ("POST", ESE, counting(fitToBounds={"geo_bounds": {"field": "source_location"}})),
 ])
-def test_every_call_discover_makes_in_the_learner_s_own_space_goes_through(method, route, sent):
+def test_every_call_discover_and_the_map_make_in_the_learner_s_own_space_goes_through(method, route, sent):
     assert refusal(method, route, sent, MINE) is None
 
 
@@ -121,6 +136,8 @@ UNCHECKABLE = [
     ("GET", "internal/kibana/settings?namespaces=*", b""),
     ("PUT", "internal/kibana/settings", {"changes": {"bfetch:disable": False}}),
     ("POST", "internal/bsearch", {"batch": []}),
+    ("GET", "internal/maps/mvt/getGridTile/1/0/0.pbf?index=logs-2-*&geometryFieldName=source_location", b""),
+    ("POST", "api/content_management/rpc/create", {"contentTypeId": "map", "data": {"title": "x"}}),
     ("POST", "internal/search/esql", {"params": {"query": "FROM logs-2-* | LIMIT 5"}}),
     ("POST", "api/console/proxy?path=logs-2-*/_search&method=GET", b""),
     ("POST", f"{ESE}/../../api/console/proxy", searching()),
@@ -156,6 +173,15 @@ def test_staff_open_any_space_under_the_same_short_list_of_calls():
     counting(**terms(script={"source": "emit('x')"})),
     counting(s={"significant_terms": {"field": "url"}}),
     counting(h=EARLIER_LOGS),
+    counting(**placed(source={"terms": {"field": "url", "missing_bucket": True}})),
+    counting(**placed(source={**ON_THE_MAP, "terms": {"field": "url"}})),
+    counting(**placed(source={"geotile_grid": {"field": "source_location", "script": {"source": "emit('x')"}}})),
+    counting(**placed(sources=[])), counting(**placed(sources=[{"gridSplit": ON_THE_MAP}, {"b": ON_THE_MAP}])),
+    counting(**placed(sources="x")), counting(**placed(sources=[{"gridSplit": "x"}])), counting(**placed(format="x")),
+    counting(c={"composite": "x"}),
+    counting(g={"geotile_grid": {"field": "source_location", "script": {"source": "emit('x')"}}}),
+    counting(c={**placed()["compositeSplit"], "aggs": {"g": {"global": {}}}}),
+    counting(b={"geo_bounds": {"field": "source_location", "script": {"source": "emit('x')"}}}),
     counting(t={**terms()["t"], "global": {}}),
     counting(t={}), counting(t="terms"), counting(t={"terms": "url"}), counting(f={"filter": "x"}),
     searching(aggs=[terms()["t"]]),

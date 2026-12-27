@@ -49,6 +49,26 @@ def test_each_slot_s_space_opens_on_a_saved_search_of_its_own_even_when_the_spac
         assert json.loads(one["timepicker:refreshIntervalDefaults"]) == {"pause": False, "value": 10_000}, "a list that stands still misses the attack"
 
 
+def test_each_slot_s_space_has_a_map_of_its_own_that_draws_where_its_alerts_came_from():
+    sent = []
+    kibana.ensure_session_view("logs-2-*", "waf", CONFIG, lambda request: sent.append(request) or {"success": True})
+
+    [space] = [json.loads(request.data) for request in sent if "/api/spaces/" in request.full_url]
+    [imported] = [request.data.decode() for request in sent if "_import" in request.full_url]
+    saved = {found["type"]: found for found in (json.loads(line) for line in imported.splitlines() if line.startswith("{"))}
+    drawn = saved["map"]
+    [source] = [layer["sourceDescriptor"] for layer in json.loads(drawn["attributes"]["layerListJSON"])
+                if layer["sourceDescriptor"]["type"] == "ES_GEO_GRID"]
+    fields = json.loads(saved["index-pattern"]["attributes"]["runtimeFieldMap"])
+
+    assert "maps" not in space["disabledFeatures"] and "dev_tools" in space["disabledFeatures"]
+    assert drawn["id"] == "attack-map-soc-logs-2" and [one["id"] for one in drawn["references"]] == ["soc-logs-2"]
+    assert drawn["references"][0]["name"] == source["indexPatternRefName"]
+    assert fields[source["geoField"]]["type"] == "geo_point"
+    assert source["requestType"] == "point", "a heatmap or hexagons are read by calls the gate refuses"
+    assert json.loads(drawn["attributes"]["mapStateJSON"])["query"]["query"] == 'event_type : "alert"'
+
+
 def test_a_view_kibana_refuses_leaves_the_round_without_one_and_raises_nothing():
     assert kibana.ensure_session_view("logs-2-*", "waf", CONFIG, lambda request: {"success": False}) is None
 
