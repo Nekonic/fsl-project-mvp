@@ -41,7 +41,6 @@ describe("one name for each thing", () => {
     ["판정 스크립트", /판정 파일/],
     ["초기 IDS 룰", /시작 IDS 룰/],
     ["고급 설정", /직접 설정/],
-    ["미션", /미션 단계|Sandbox 단계/],
     ["삭제", /빼기/],
     ["range", /레인지|슬롯|스택/],
     ["signature", /디브리핑|워드프레스|페이로드|프로브|와프|트래버설|콜레이션|브루트포스|레이트 ?리밋|시그니처/],
@@ -96,7 +95,7 @@ describe("how a line is written", () => {
 
 const BUTTON_KEYS = [
   "auth.sign_up", "auth.password_show", "auth.password_hide", "auth.signing_in", "auth.submit", "auth.sign_out", "password.submit", "password.changing",
-  "staff.round.mission_add", "common.cancel", "common.reload", "common.to_home",
+  "common.cancel", "common.reload", "common.to_home",
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all",
   "lobby.close", "lobby.close_confirm", "lobby.copied", "lobby.copy", "lobby.create_submit", "lobby.pick",
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.submit", "memo.open", "memo.grow", "memo.shrink", "memo.close",

@@ -117,7 +117,7 @@ def test_the_stream_opens_on_the_newest_event_and_sends_each_later_one_of_its_ro
     assert json.loads(opening["data"]) == {"next": first.pk, "judged": False, "settled": False}
     assert (sent["id"], json.loads(sent["data"])["kind"], json.loads(sent["data"])["body"]) == (str(later.pk), *JOINED)
     assert next(chunks) == next(chunks) == ": keep-alive\n\n"
-    assert read == [(found.pk, lifecycle.COMMANDS_READ), (found.pk, lifecycle.MISSIONS_NOTED)] * 3
+    assert read == [(found.pk, lifecycle.COMMANDS_READ)] * 3
 
 
 def test_a_stream_woken_all_the_time_by_events_its_viewer_may_not_see_still_sends_its_keep_alive(as_staff, found, quick, monkeypatch):

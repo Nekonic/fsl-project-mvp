@@ -51,7 +51,7 @@ class Invalid(DomainError):
         "not_an_object", "ids_rule_form", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",
         "not_a_share", "not_a_path", "not_a_pattern", "unknown_field", "unknown_wargame", "wargame_not_checked",
         "unknown_step", "step_not_allowed",
-        "text_heading", "text_bare_geot", "text_hadoe", "text_middle_dot", "text_number_word", "text_screen_word", "text_too_long", "not_a_check", "not_a_key", "duplicate_key", "loot_format", "loot_not_accounts", "same_account", "creator_unseated", "wrong_password",
+        "text_heading", "text_bare_geot", "text_hadoe", "text_middle_dot", "text_number_word", "text_screen_word", "text_too_long", "not_a_key", "duplicate_key", "loot_format", "loot_not_accounts", "same_account", "creator_unseated", "wrong_password",
         "ready_ranges_over_slots", "crs_setup_replaced",
     })
 

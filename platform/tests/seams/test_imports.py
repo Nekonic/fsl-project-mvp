@@ -34,8 +34,7 @@ LAYERS = (
     (8, COORDINATORS),
     (6, ("training/round/auth.py", "training/content/catalog.py", "training/content/problems.py",
          "training/content/bot_catalog.py", "training/content/wargames.py")),
-    (7, ("training/attack/actions.py", "training/attack/origins.py", "training/attack/missions.py",
-         "training/defence/*")),
+    (7, ("training/attack/actions.py", "training/attack/origins.py", "training/defence/*")),
 )
 UNITS = ("users", "telemetry", "training", "scoring")
 TRAINING_PARTS = ("content", "round", "traffic", "attack", "defence")

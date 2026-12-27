@@ -3112,16 +3112,11 @@ components:
           $ref: '#/components/schemas/Remaining'
         takes_loot:
           type: boolean
-        missions:
-          type: array
-          items:
-            $ref: '#/components/schemas/MissionLine'
       required:
       - brief
       - end_reason
       - ends_at
       - matchup
-      - missions
       - objectives
       - origins
       - phase
@@ -3681,7 +3676,6 @@ components:
       - commands.unmarked
       - defence.mistake
       - loot.refused
-      - mission.done
       - objective.lost
       - origin.refused
       - origin.spent
@@ -3709,7 +3703,6 @@ components:
         * `commands.unmarked` - commands.unmarked
         * `defence.mistake` - defence.mistake
         * `loot.refused` - loot.refused
-        * `mission.done` - mission.done
         * `objective.lost` - objective.lost
         * `origin.refused` - origin.refused
         * `origin.spent` - origin.spent
@@ -3828,14 +3821,6 @@ components:
             $ref: '#/components/schemas/OriginActivity'
       required:
       - by_origin
-    GroupEnum:
-      enum:
-      - step
-      - objective
-      type: string
-      description: |-
-        * `step` - step
-        * `objective` - objective
     Image:
       type: object
       properties:
@@ -4232,51 +4217,6 @@ components:
         * `PATCH` - PATCH
         * `DELETE` - DELETE
         * `OPTIONS` - OPTIONS
-    MissionLine:
-      type: object
-      properties:
-        key:
-          type: string
-        name:
-          type: string
-        group:
-          $ref: '#/components/schemas/GroupEnum'
-        done:
-          type: boolean
-      required:
-      - done
-      - group
-      - key
-      - name
-    MissionStep:
-      type: object
-      properties:
-        key:
-          type: string
-        name:
-          type: string
-        check:
-          type: string
-      required:
-      - check
-      - key
-      - name
-    MissionStepRequest:
-      type: object
-      properties:
-        key:
-          type: string
-          minLength: 1
-        name:
-          type: string
-          minLength: 1
-        check:
-          type: string
-          minLength: 1
-      required:
-      - check
-      - key
-      - name
     MistakeKindEnum:
       enum:
       - customer_refused
@@ -5089,11 +5029,6 @@ components:
           type: array
           items:
             type: string
-        missions:
-          type: array
-          items:
-            $ref: '#/components/schemas/MissionStep'
-          nullable: true
     RoundSetupRequest:
       type: object
       properties:
@@ -5105,11 +5040,6 @@ components:
           items:
             type: string
             minLength: 1
-        missions:
-          type: array
-          items:
-            $ref: '#/components/schemas/MissionStepRequest'
-          nullable: true
     RoundShown:
       type: object
       properties:
@@ -6296,7 +6226,6 @@ components:
       - min_length
       - min_value
       - not_a_boolean
-      - not_a_check
       - not_a_key
       - not_a_list
       - not_a_path

@@ -742,7 +742,6 @@ def judge_late(found: Round, at: datetime | None = None, logs_caught_up: bool = 
         guarded(found, "keeping the origins' requests",
                 lambda one: timed(one, "judging: keeping the origins' requests", edge_log.keep_requests))
         guarded(found, COMMANDS_READ, lambda one: timed(one, f"judging: {COMMANDS_READ}", attack.read_commands))
-        guarded(found, MISSIONS_NOTED, lambda one: timed(one, f"judging: {MISSIONS_NOTED}", attack.note_missions))
     finally:
         judged = {} if unread is not None else {"judged_at": timezone.now(), "judged_without_logs": not logs_caught_up}
         Round.objects.filter(pk=found.pk, reading_since=claimed_at).update(reading_since=None, **judged)
@@ -799,7 +798,6 @@ def observe(found: Round, wait: bool = False) -> None:
 
 ALERTS_READ = "ingesting alerts"
 COMMANDS_READ = "reading commands"
-MISSIONS_NOTED = "noting mission steps"
 TERMINAL_RELOAD = "recording a reload done in a defence terminal"
 EDGE_KEPT = "keeping the edge's address sets"
 OBSERVING = "observing effects"
@@ -830,7 +828,6 @@ READS = (
     (ALERTS_READ, lambda found: alert_feed.ingest_alerts(found)),
     (OBSERVING, observe),
     (COMMANDS_READ, lambda found: attack.read_commands(found)),
-    (MISSIONS_NOTED, lambda found: attack.note_missions(found)),
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
     (TERMINAL_RELOAD, lambda found: terminal_reloads(found)),
     (EDGE_KEPT, lambda found: origins.keep_edge(found)),
@@ -865,9 +862,7 @@ def observed_if_checked(found: Round) -> None:
 
 
 ON_DEMAND = {ALERTS_READ: lambda found: alert_feed.ingest_alerts(found),
-             COMMANDS_READ: lambda found: attack.read_commands(found),
-             MISSIONS_NOTED: lambda found: attack.note_missions(found)}
-ATTACK_READS = (COMMANDS_READ, MISSIONS_NOTED)
+             COMMANDS_READ: lambda found: attack.read_commands(found)}
 on_demand_locks: dict[tuple[int, str], threading.Lock] = {}
 
 

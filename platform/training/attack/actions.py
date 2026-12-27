@@ -16,7 +16,6 @@ from django.utils import timezone
 
 from cr import errors
 from cr.config import configured, site_url
-from domain.missions import MissionLine
 from domain.scoring.fall import Answer
 from domain.round_rules import Phase
 from domain.traffic import sent_from_a_browser
@@ -37,7 +36,6 @@ from telemetry import command_log, edge_log
 from telemetry import events as log
 from telemetry.models import AccessCursor
 from training.attack import cases as firing
-from training.attack import missions as mission_lines
 from training.attack import origins, tools
 from training.models import Action, Allocation, Origin, Player, Round, ToolRun
 
@@ -92,7 +90,6 @@ class State:
     origins: tuple[origins.OriginLine, ...]
     remaining: origins.Remaining
     takes_loot: bool
-    missions: tuple[MissionLine, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -796,12 +793,7 @@ def state(found: Round) -> State:
         objectives=tuple(ObjectiveLine(key=one.key, name=one.name, state=one.state, penalty=one.penalty)
                          for one in referee.objectives(found)),
         origins=origins.lines(held), remaining=origins.remaining_of(held),
-        takes_loot=bool(wargame) and referee.takes_loot(found),
-        missions=mission_lines.lines(found))
-
-
-def note_missions(found: Round) -> int:
-    return mission_lines.note_done(found)
+        takes_loot=bool(wargame) and referee.takes_loot(found))
 
 
 @dataclass(frozen=True)

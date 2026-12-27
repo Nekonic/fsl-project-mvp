@@ -7,7 +7,7 @@ from training.models import Round
 from training.round import bot_runs, lifecycle, watch
 
 ALERTS_READ = lifecycle.ALERTS_READ
-ATTACK_READS = lifecycle.ATTACK_READS
+COMMANDS_READ = lifecycle.COMMANDS_READ
 
 
 class RoundAPIView(APIView):
@@ -49,8 +49,7 @@ def observe_then_end(request) -> None:
 
 
 def read_for_the_attacker(request) -> None:
-    for what in lifecycle.ATTACK_READS:
-        lifecycle.read_on_demand(request.round, what)
+    lifecycle.read_on_demand(request.round, COMMANDS_READ)
 
 
 def still_running(found) -> bool:

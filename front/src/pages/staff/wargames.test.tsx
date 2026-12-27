@@ -20,8 +20,8 @@ function line(id: string, name: string, version = {}, passed_version: number | n
   };
 }
 
-const DOCUMENT = { image: "image-1", port: 80, ids_rules: "", judge_files: { reset: "", check: "" }, objectives: [], benign_requests: [], attack_requests: [], missions: [] };
-const ROUND = { time_limit_s: 900, bot_steps: ["1"], missions: null };
+const DOCUMENT = { image: "image-1", port: 80, ids_rules: "", judge_files: { reset: "", check: "" }, objectives: [], benign_requests: [], attack_requests: [] };
+const ROUND = { time_limit_s: 900, bot_steps: ["1"] };
 const PROBLEMS: Problem[] = [
   { id: 11, wargame: "w1", title: "First round", published: true },
   { id: 12, wargame: "w1", title: "Second round", published: false },
@@ -200,11 +200,11 @@ describe("the address of a wargame's page", () => {
     served();
     const root = open(W1);
     await wargameRead(root);
-    const opened = ["site", "objectives", "requests", "ids", "missions", "check", "problems", "nothing"].map((name) => {
+    const opened = ["site", "objectives", "requests", "ids", "check", "problems", "nothing"].map((name) => {
       act(() => navigate(`${W1}?tab=${name}`));
       return [shownTab(root), ...[...root.querySelectorAll(".tab-panel:not([hidden])")].map((panel) => panel.getAttribute("aria-label"))];
     });
-    expect(opened).toEqual([...["사이트", "목표", "요청", "IDS 룰", "미션", "점검"].map((name) => [name, name]), ["문제"], ["사이트", "사이트"]]);
+    expect(opened).toEqual([...["사이트", "목표", "요청", "IDS 룰", "점검"].map((name) => [name, name]), ["문제"], ["사이트", "사이트"]]);
   });
 
   it("goes back through the tabs and problems that were opened", async () => {
@@ -496,7 +496,7 @@ describe("saving and deleting on the wargame page", () => {
     served();
     const asked = answering();
     const root = open("/staff/wargames/new?tab=ids");
-    await vi.waitFor(() => expect(texts(root, ".tab")).toEqual(["사이트", "목표", "요청", "IDS 룰", "미션", "점검"]));
+    await vi.waitFor(() => expect(texts(root, ".tab")).toEqual(["사이트", "목표", "요청", "IDS 룰", "점검"]));
     expect(texts(root, ".editor-head h2")).toEqual([t("staff.wargame.new_title")]);
     type(wargameName(root), "Shop");
     press(root, t("staff.save"));

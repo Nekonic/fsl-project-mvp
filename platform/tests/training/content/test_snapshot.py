@@ -5,9 +5,8 @@ from tests import examples
 from training.content import catalog, problems, wargames
 from training.models import Problem
 
-STEPS = [{"key": "probe", "name": "probe the admin page", "check": "request /admin/"}]
 BARE = {
-    "port": 8443, "judge_files": ["reset"], "benign_requests": [], "missions": [],
+    "port": 8443, "judge_files": ["reset"], "benign_requests": [],
     "objectives": [{"key": "some", "name": "Some", "judge": "values_any"},
                    {"key": "admin", "name": "Admin", "judge": "values_account", "account": "admin"},
                    {"key": "whole", "name": "Whole", "judge": "values_all"}],
@@ -21,12 +20,10 @@ def frozen(as_staff, document) -> dict:
     return problems.snapshot(Problem.objects.get(pk=answer.json()["problem"]["id"]))
 
 
-@pytest.mark.parametrize("own, played", [(STEPS, STEPS), ([], []), (None, examples.document("w1")["missions"])],
-                         ids=["its own steps", "no steps", "the wargame's steps"])
-def test_a_round_freezes_its_problem_and_the_version_of_the_wargame_it_plays(as_staff, own, played):
+def test_a_round_freezes_its_problem_and_the_version_of_the_wargame_it_plays(as_staff):
     document = examples.document("w1")
 
-    found = frozen(as_staff, factories.round_problem(bot_steps=["1", "2"], missions=own))
+    found = frozen(as_staff, factories.round_problem(bot_steps=["1", "2"]))
 
     assert found["problem"].pop("id")
     assert [one["key"] for one in found["objectives"]] == [one["key"] for one in document["objectives"]]
@@ -37,13 +34,13 @@ def test_a_round_freezes_its_problem_and_the_version_of_the_wargame_it_plays(as_
                     "image": document["image"], "port": 80, "public_url": "https://w1.range.fsl.aps.or.kr",
                     "hosts": ["w1.range.fsl.aps.or.kr"], "judge_files": ["reset"]},
         "start_posture": {"suricata_rules": "", "waf_files": factories.WAF_FILES},
-        "objectives": found["objectives"], "cases": examples.cases("w1"), "missions": played,
-        "round": {"time_limit_s": 900, "bot_steps": ["1", "2"], "missions": own,
+        "objectives": found["objectives"], "cases": examples.cases("w1"),
+        "round": {"time_limit_s": 900, "bot_steps": ["1", "2"],
                   "benign_cases": list(examples.benign_names("w1")),
                   "limit_floor_rpm": 90, "limit_floor_burst": 4}}
 
 
-def test_a_wargame_with_no_customers_and_no_steps_freezes_no_floor_and_what_each_judge_reads(as_staff):
+def test_a_wargame_with_no_customers_freezes_no_floor_and_what_each_judge_reads(as_staff):
     examples.stored_as("w2", **BARE)
 
     found = frozen(as_staff, factories.round_problem({"wargame": "w2"}))
@@ -53,7 +50,7 @@ def test_a_wargame_with_no_customers_and_no_steps_freezes_no_floor_and_what_each
         ("some", {"judge": "values_any", "min_matched": 1, "cases": ["dump"]}),
         ("admin", {"judge": "values_account", "account": "admin"}),
         ("whole", {"judge": "values_all", "coverage": 1.0})]
-    assert [case["name"] for case in found["cases"]] == ["dump"] and found["missions"] == []
+    assert [case["name"] for case in found["cases"]] == ["dump"]
     assert {key: found["round"][key] for key in ("benign_cases", "limit_floor_rpm", "limit_floor_burst")} == {
         "benign_cases": [], "limit_floor_rpm": None, "limit_floor_burst": None}
 

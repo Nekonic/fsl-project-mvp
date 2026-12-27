@@ -84,7 +84,6 @@ class RoundSetup(models.Model):
     problem = models.OneToOneField(Problem, on_delete=models.CASCADE, related_name="setup")
     time_limit_s = models.PositiveIntegerField(null=True, blank=True)
     bot_steps = models.JSONField(default=list)
-    missions = models.JSONField(null=True, blank=True, default=None)
 
 
 PURPOSES = [(purpose, purpose) for purpose in ("round", "check", "try")]

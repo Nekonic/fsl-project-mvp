@@ -26,7 +26,6 @@ EXPORT = {
             {"key": "rogue", "name": "Rogue admin", "judge": "check", "check": "rogue_admin"}],
         "benign_requests": [SEARCH],
         "attack_requests": [SQLI, SQLMAP],
-        "missions": [{"key": "visit", "name": "Visit", "check": "request /"}, {"key": "hand-in", "name": "Hand in", "check": "loot"}],
     },
 }
 DOCUMENT = EXPORT["document"]
@@ -52,7 +51,7 @@ def shown(errors):
     return [(error.path, error.code, *(dict(error.params),) * bool(error.params)) for error in errors]
 
 
-NO_REQUESTS = {"document.benign_requests": GONE, "document.attack_requests": GONE, "document.missions": GONE}
+NO_REQUESTS = {"document.benign_requests": GONE, "document.attack_requests": GONE}
 OPTIONAL = {"document.port": GONE, "document.ids_rules": GONE, "document.objectives.0.min_matched": GONE, "document.objectives.2.coverage": GONE,
             "document.attack_requests.0.objectives": GONE, "document.attack_requests.1.args": GONE, "wargame.lead": GONE, "wargame.about": GONE,
             "document.benign_requests.0": {"name": "a", "request": {"path": "/"}}}
@@ -81,17 +80,15 @@ OF_A_BENIGN = {"choices": ("name", "title", "correlation", "request", "timeout",
     ("image", " ", [("image", "required")]),
     ("image", GONE, [("image", "required")]),
     ("app", "w1", [("app", "unknown_field", {"choices": (
-        "image", "port", "judge_files", "ids_rules", "objectives", "benign_requests", "attack_requests", "missions")})]),
+        "image", "port", "judge_files", "ids_rules", "objectives", "benign_requests", "attack_requests")})]),
     *(("port", port, [("port", "invalid_choice", {"choices": PORTS})]) for port in (22, True, 80.0, "80")),
-    *(("judge_files", wrong, [("judge_files", "required", FILES), ("missions[1].check", "loot_not_taken")]) for wrong in ([], "reset")),
+    *(("judge_files", wrong, [("judge_files", "required", FILES)]) for wrong in ([], "reset")),
     ("judge_files", ["reset", "reset", "check"], [("judge_files", "duplicate_key")]),
     ("judge_files", ["reset", "verify", "check"], [("judge_files[1]", "invalid_choice", FILES)]),
     ("judge_files", ["reset"], [("objectives[3].judge", "invalid_choice", {"choices": ("values_any", "values_account", "values_all")})]),
-    ("judge_files", ["check"], [*((f"objectives[{n}].judge", "invalid_choice", {"choices": ("check",)}) for n in range(3)),
-                                ("missions[1].check", "loot_not_taken")]),
+    ("judge_files", ["check"], [(f"objectives[{n}].judge", "invalid_choice", {"choices": ("check",)}) for n in range(3)]),
     ("ids_rules", 3, [("ids_rules", "not_a_text")]),
     ("ids_rules", "# off\nblock everything\n", [("ids_rules", "ids_rule_form", {"line": 2})]),
-    ("missions.0.check", "ping", [("missions[0].check", "not_a_check", {"choices": ("request", "command", "loot")})]),
     ("objectives.4", "loot", [("objectives[4]", "not_an_object")]),
     ("objectives.4", {"key": "rogue", "name": "Again", "judge": "check", "check": "rogue_admin"},
      [("objectives[4].key", "duplicate_key"), ("objectives[4].check", "duplicate_key")]),

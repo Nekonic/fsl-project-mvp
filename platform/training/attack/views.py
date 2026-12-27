@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from training.attack import actions as service
 from training.attack import serializers
 from training.round import auth
-from training.round.views_base import ATTACK_READS, RoundAPIView, end_if_due, given, observe_then_end
+from training.round.views_base import COMMANDS_READ, RoundAPIView, end_if_due, given, observe_then_end
 
 TAGS = ["attack"]
 
@@ -32,7 +32,7 @@ class AttackView(RoundAPIView):
 
 
 class State(AttackView):
-    reads_on_demand = ATTACK_READS
+    reads_on_demand = (COMMANDS_READ,)
 
     @extend_schema(tags=TAGS, responses=serializers.AttackState, operation_id="attack_state")
     def get(self, request, round_id: int):

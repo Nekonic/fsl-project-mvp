@@ -20,7 +20,6 @@ const DOCUMENT = {
     { name: "attack-1", title: "Search", expect: "SQL", request: { method: "GET", path: "/search/", params: { q: "' OR 1=1--" } }, objectives: ["some"] },
     { name: "attack-2", title: "Dump", expect: "SQL", tool: "sqlmap", args: ["-u", "{target}/"], objectives: ["some", "all"] },
   ],
-  missions: [{ key: "step-1", name: "Visit", check: "request /" }],
 };
 const STORED = {
   id: "w1", name: "First", lead: "Django", about: "A board", site: "w1.range.example.org", revision: 4, passed_version: 1, ready_ranges: 0, document: DOCUMENT,
@@ -108,7 +107,7 @@ describe("a stored wargame", () => {
     const { root } = await opened();
     expect([...root.querySelectorAll(".editor-card > .fields > .editor-section .field-label")].map((label) => label.textContent)).toEqual(["이름", "설명"]);
     const head = () => [...root.querySelectorAll(".editor-head button")].map((one) => one.textContent);
-    expect([head(), fold(root).open, fold(root).querySelector("summary")!.textContent, fold(root).querySelectorAll(".tab").length]).toEqual([["삭제", "저장"], false, "고급 설정", 6]);
+    expect([head(), fold(root).open, fold(root).querySelector("summary")!.textContent, fold(root).querySelectorAll(".tab").length]).toEqual([["삭제", "저장"], false, "고급 설정", 5]);
     await unfold(root);
     expect(head()).toEqual(["내보내기", "삭제", "저장"]);
   });
@@ -148,10 +147,9 @@ describe("a save of a wargame", () => {
     choose(field(root, t("staff.wargame.image")), "img-2");
     choose(field(root, t("staff.wargame.port")), "8080");
     type(field(root, t("staff.wargame.ids_rules")), "# none\n");
-    type(field(root, t("staff.round.mission_name")), "Open the site");
     expect(await save()).toEqual({
       base_revision: 4, wargame: { name: "New name", lead: "New lead", about: "New about" },
-      document: { ...DOCUMENT, image: "img-2", port: 8080, ids_rules: "# none\n", missions: [{ key: "step-1", name: "Open the site", check: "request /" }] },
+      document: { ...DOCUMENT, image: "img-2", port: 8080, ids_rules: "# none\n" },
     });
     type(name, "Newer name");
     expect((await save()).base_revision).toBe(5);
@@ -226,7 +224,7 @@ describe("a save of a wargame", () => {
       ["document.image", t("staff.wargame.image"), "site"], ["document.port", t("staff.wargame.port"), "site"],
       ["document.objectives[1].name", nth(t("staff.wargame.objectives"), 2), "objectives"],
       ["document.benign_requests[0].expected_status", nth(t("staff.wargame.benign"), 1), "requests"], ["document.attack_requests[1].expect", nth(t("staff.wargame.attack"), 2), "requests"],
-      ["document.ids_rules", t("staff.wargame.ids_rules"), "ids"], ["document.missions[0].name", nth(t("staff.wargame.missions"), 1), "missions"],
+      ["document.ids_rules", t("staff.wargame.ids_rules"), "ids"],
     ];
     const { root, name, save } = await opened({
       "PUT ": () => json({ errors: [...refused.map(([path]) => ({ path, code: "required", params: {} })), { path: "document.judge_files", code: "required", params: { choices: ["reset", "check"] } }] }, 400),
@@ -235,7 +233,7 @@ describe("a save of a wargame", () => {
     await save();
     expect([...root.querySelectorAll(".error-list li")].map((line) => [line.querySelector(".error-path")!.textContent, line.querySelector("a")!.getAttribute("href")]))
       .toEqual(refused.map(([, label, tab]) => [label, `/staff/wargames/w1${tab === "site" ? "" : `?tab=${tab}`}`]));
-    for (const tab of ["site", "objectives", "requests", "ids", "missions", "check"]) {
+    for (const tab of ["site", "objectives", "requests", "ids", "check"]) {
       const count = refused.filter(([, , holds]) => holds === tab).length;
       const [shown, above] = [panel(root, tab), tab === "site" ? 2 : 0];
       expect([tab, above + new Set([...shown.querySelectorAll(".field-error")].map((note) => note.closest("label, details, .stack-sm"))).size]).toEqual([tab, count]);
@@ -547,7 +545,7 @@ describe("a wargame's page", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("w2"));
     expect(bodiesOf(served, CREATE)).toEqual([{
       wargame: { name: "Shop", lead: "", about: "" },
-      document: { image: "", port: 80, judge_files: [], ids_rules: "", objectives: [], benign_requests: [], attack_requests: [], missions: [] },
+      document: { image: "", port: 80, judge_files: [], ids_rules: "", objectives: [], benign_requests: [], attack_requests: [] },
     }]);
   });
 

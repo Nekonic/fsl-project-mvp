@@ -7,17 +7,7 @@ const OBJECTIVES = [
   { key: "board-auth-user-full", name: "게시판 전체 계정 탈취", lost: false },
 ];
 
-const STEPS = [
-  { key: "visit", name: "대상 사이트 접속", done: true },
-  { key: "scan", name: "nmap으로 포트 스캔", done: true },
-  { key: "search", name: "검색 페이지에 요청 보내기", done: true },
-  { key: "sqlmap", name: "sqlmap 실행", done: false },
-  { key: "loot", name: "데이터 제출", done: false },
-];
-
 const objectiveRows = OBJECTIVES.map((one) => ({ key: one.key, name: one.name, state: one.lost ? "lost" as const : "kept" as const, penalty: false }));
-const objectiveLines = OBJECTIVES.map((one) => ({ key: one.key, name: one.name, group: "objective" as const, done: one.lost }));
-const stepLines = STEPS.map((one) => ({ key: one.key, name: one.name, group: "step" as const, done: one.done }));
 
 const players = (matchup: string) => [
   { side: "attack" as const, client: "human" as const, username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
@@ -43,7 +33,6 @@ const attackState = (id: number, matchup: string) => ({
   origins: [{ id: "ru-1", label: "RU", ip: "5.188.10.35", spent_at: null, spent_by: "" }],
   remaining: { origin: { id: "ru-1", label: "RU", ip: "5.188.10.35" }, left: 30, total: 30, spent: [], origin_spent: false },
   takes_loot: true,
-  missions: matchup === "sandbox" ? [...stepLines, ...objectiveLines] : objectiveLines,
 });
 
 const defenceState = (id: number, matchup: string) => ({
@@ -53,7 +42,7 @@ const defenceState = (id: number, matchup: string) => ({
 const me = { user: "learner-one", is_staff: false, must_change_password: false, approved: true, pending_accounts: null };
 
 export const fixtures = ["sandbox", "atk_vs_bot"].flatMap((matchup) => {
-  const variant = `missions-${matchup}`;
+  const variant = `memo-${matchup}`;
   return [
     reply("get", "/api/me/", me, { variant }),
     reply("get", "/api/rounds/{round_id}/", (asked) => round(Number(asked.params.round_id), matchup), { variant }),

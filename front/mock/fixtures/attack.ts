@@ -1,5 +1,5 @@
 import { minutesFromNow, refuse, reply } from "../fixture";
-import { objectiveLines, remaining } from "./sides";
+import { remaining } from "./sides";
 
 const paths = ["/", "/posts/10/", "/search/?q=study", "/", "/posts/2/", "/?sort=title", "/posts/1/", "/accounts/login/", "/", "/favicon.ico", "/static/vendor/bootstrap.min.css", "/"];
 
@@ -56,6 +56,5 @@ export const fixtures = [
     ],
     remaining: spentAll,
     takes_loot: true,
-    missions: objectiveLines([{ key: "board-auth-user-partial", name: "Accounts, partial", state: "lost", penalty: false }]),
   }), { variant: "spent" }),
 ];

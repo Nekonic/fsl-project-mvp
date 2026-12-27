@@ -15,7 +15,6 @@ import {
 import { CheckPanel } from "./CheckPanel";
 import { downloadJson, textUnder } from "./document";
 import { ImageField } from "./ImageField";
-import { MissionsEditor } from "./MissionsEditor";
 import { QuickWargame } from "./QuickWargame";
 import { RequestList } from "./WargameRequests";
 import {
@@ -310,13 +309,6 @@ export function WargameEditor({ wargameId, typed, said: arrivedWith = null, onSa
                   onValue={(ids_rules) => changeDocument({ ids_rules })} />
                 <FieldNote>{textUnder(errors, "document.ids_rules")}</FieldNote>
               </EditorGroup>
-            </TabPanel>
-
-            <TabPanel shown={tab === "missions"} label={tabLabel("missions")}>
-              <FormGrid>
-                <MissionsEditor missions={doc.missions} errors={errors} titled={false} at="document.missions"
-                  onMissions={(missions) => changeDocument({ missions })} />
-              </FormGrid>
             </TabPanel>
 
             <TabPanel shown={tab === "check"} label={tabLabel("check")}>

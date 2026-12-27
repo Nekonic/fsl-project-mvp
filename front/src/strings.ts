@@ -68,7 +68,6 @@ function asParams(params: Record<string, unknown> | undefined): StringParams | u
 }
 
 function choicesOf(error: ShownError): string[] {
-  if (error.code === "not_a_check") return [];
   const choices = error.params?.choices;
   return Array.isArray(choices) ? choices.map(String) : [];
 }

@@ -7,7 +7,7 @@ WAF_FILES = {"/etc/nginx/modsecurity/crs/crs-setup.conf": "SecAction \"id:900990
 ROUND = {
     "problem": {"wargame": "w1", "title": "Placeholder round",
                 "summary": "Placeholder summary", "body": "Placeholder body", "published": False},
-    "round": {"time_limit_s": 900, "bot_steps": ["1"], "missions": None},
+    "round": {"time_limit_s": 900, "bot_steps": ["1"]},
     "start_posture": {"suricata_rules": "", "waf_files": WAF_FILES},
 }
 

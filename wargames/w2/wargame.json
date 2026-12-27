@@ -253,28 +253,6 @@
           "club-news-photo"
         ]
       }
-    ],
-    "missions": [
-      {
-        "key": "visit",
-        "name": "동아리 웹사이트 접속",
-        "check": "request /"
-      },
-      {
-        "key": "scan",
-        "name": "nmap으로 포트 스캔",
-        "check": "command nmap"
-      },
-      {
-        "key": "whatweb",
-        "name": "whatweb 실행",
-        "check": "command whatweb"
-      },
-      {
-        "key": "ajax",
-        "name": "admin-ajax.php에 요청 보내기",
-        "check": "request /wp-admin/admin-ajax.php"
-      }
     ]
   }
 }

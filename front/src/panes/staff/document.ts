@@ -18,7 +18,7 @@ export interface Draft {
 }
 
 export function blankSetup(steps: string[] = []): SetupBody {
-  return { time_limit_s: 1800, bot_steps: steps, missions: null };
+  return { time_limit_s: 1800, bot_steps: steps };
 }
 
 export function minutesOf(seconds: number | null | undefined): string {
@@ -66,12 +66,11 @@ export function sameDraft(one: Draft, other: Draft): boolean {
 }
 
 export function built(draft: Draft): DocumentBody {
-  const missions = draft.round.missions?.length ? draft.round.missions : null;
   const waf_files = filledFiles(draft.start_posture?.waf_files ?? {});
   const suricata_rules = draft.start_posture?.suricata_rules?.trim() ? draft.start_posture.suricata_rules : "";
   return {
     problem: draft.problem,
-    round: { ...draft.round, missions },
+    round: draft.round,
     start_posture: suricata_rules || Object.keys(waf_files).length ? { suricata_rules, waf_files } : null,
   };
 }
@@ -83,7 +82,6 @@ const FIELD_NAMES: Array<[string, StringKey]> = [
   ["problem.body", "staff.problem.body"],
   ["problem.published", "staff.publish"],
   ["round.bot_steps", "staff.round.bot_steps"],
-  ["round.missions", "staff.round.missions"],
   ["round.time_limit_s", "staff.round.time_limit"],
 ];
 

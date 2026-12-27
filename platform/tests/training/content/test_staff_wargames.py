@@ -14,7 +14,7 @@ from sandbox import service as sandbox
 from testing import factories
 from tests import examples, rounds
 from tests.shape import refused
-from training.content import checks, problems
+from training.content import catalog, checks, problems
 from training.content import wargames as stored
 from training.models import Action, Allocation, Problem, RoundRecord, ToolRun, Wargame, WargameVersion
 from training.round import deadlines, records
@@ -272,6 +272,27 @@ def test_records_kept_before_titles_were_take_theirs_from_the_problem_or_from_th
 
     title = held.snapshot["problem"]["title"]
     assert list(RoundRecord.objects.order_by("round_number").values_list("kept_title", flat=True)) == [title, title, ""]
+
+
+@pytest.mark.django_db
+def test_every_stored_version_loses_its_mission_steps_alone_and_is_played_and_saved_as_before():
+    document = examples.document("w1")
+    steps = [{"key": "visit", "name": "Visit", "check": "request /"}]
+    versions = WargameVersion.objects.filter(wargame="w1")
+    versions.update(document={**document, "missions": steps})
+    newest = examples.stored_as("w1", port=8443)
+    untouched = WargameVersion.objects.get(wargame="w2")
+    before = list(versions.order_by("number").values_list("number", "saved", "check_state"))
+    with pytest.raises(catalog.CatalogBroken, match="missions unknown_field"):
+        stored.read("w1")
+
+    import_module("training.migrations.0046_mission_steps_removed").drop_missions_from_documents(apps, None)
+    stored.forget()
+
+    assert list(versions.order_by("number").values_list("document", flat=True)) == [document, {**document, "port": 8443}]
+    assert list(versions.order_by("number").values_list("number", "saved", "check_state")) == before
+    assert WargameVersion.objects.get(wargame="w2").document == untouched.document == examples.document("w2")
+    assert (stored.read("w1").version, stored.read("w1").port) == (newest.number, 8443)
 
 
 def test_a_deleted_wargame_no_round_used_goes_with_its_checks_and_gives_its_number_back(as_staff, probes):

@@ -4,12 +4,11 @@ import re
 from collections.abc import Container, Mapping
 from dataclasses import dataclass
 
-from domain.missions import step_errors
 from domain.types import FieldError
 
 PROBLEM_FIELDS = ("wargame", "title", "summary", "body", "published")
 STORED_STAMPS = ("id", "revision", "author", "updated")
-ROUND_FIELDS = ("time_limit_s", "bot_steps", "missions")
+ROUND_FIELDS = ("time_limit_s", "bot_steps")
 TITLE_MAX = 200
 SUMMARY_MAX = 60
 BODY_MAX = 500
@@ -35,7 +34,6 @@ TEXT_SLOP = (
 @dataclass(frozen=True)
 class WargameCatalog:
     steps: frozenset[str] = frozenset()
-    takes_loot: bool = False
 
 
 def validate_problem(doc: object, catalog: Mapping[str, WargameCatalog],
@@ -104,9 +102,6 @@ def text_errors(path: str, text: str, most: int | None) -> list[FieldError]:
 def _round(setup: Mapping, wargame: WargameCatalog | None, published: bool) -> list[FieldError]:
     errors = unknown_fields(setup, ROUND_FIELDS, "round")
     errors.extend(_bot_steps(setup, wargame, published))
-    missions = setup.get("missions")
-    if missions is not None:
-        errors.extend(step_errors(missions, "round.missions", wargame.takes_loot if wargame else True))
     if setup.get("time_limit_s") is not None and not _positive(setup["time_limit_s"]):
         errors.append(FieldError("round.time_limit_s", "not_a_positive_integer"))
     return errors

@@ -2,14 +2,12 @@ import pytest
 
 from domain.problems import WargameCatalog, validate_problem
 
-CATALOG = {"w1": WargameCatalog(steps=frozenset({"1", "2", "3"}), takes_loot=True), "w2": WargameCatalog(steps=frozenset({"1"})),
+CATALOG = {"w1": WargameCatalog(steps=frozenset({"1", "2", "3"})), "w2": WargameCatalog(steps=frozenset({"1"})),
            "w3": WargameCatalog(steps=frozenset({"1"}))}
 UNCHECKED = frozenset({"w3"})
 PROBLEM = {"id": 4, "revision": 2, "author": "a", "updated": "t", "wargame": "w1", "title": "Hold the site",
            "summary": "s", "body": "b", "published": False}
-ROUND = {"time_limit_s": None, "bot_steps": ["1"], "missions": None}
-MISSION = [{"key": "step-1", "name": "Find the login", "check": "request /accounts/login/"}]
-LOOT = [{"key": "step-1", "name": "Hand in loot", "check": "loot"}]
+ROUND = {"time_limit_s": None, "bot_steps": ["1"]}
 
 
 def refusals(problem=PROBLEM, **setup):
@@ -18,9 +16,9 @@ def refusals(problem=PROBLEM, **setup):
 
 
 @pytest.mark.parametrize("problem, setup", [
-    ({}, {}), ({}, {"time_limit_s": 1, "bot_steps": [], "missions": []}), ({"published": True}, {"bot_steps": ["1", "2", "3"]}),
+    ({}, {}), ({}, {"time_limit_s": 1, "bot_steps": []}), ({"published": True}, {"bot_steps": ["1", "2", "3"]}),
     ({"title": "T" * 200, "summary": "s" * 60, "body": f" {'b' * 500}\n"}, {}), ({"summary": " ", "body": ""}, {}),
-    ({}, {"missions": LOOT}), ({}, {"missions": MISSION}), ({"wargame": "w3"}, {}),
+    ({"wargame": "w3"}, {}),
 ])
 def test_a_problem_within_the_rules_is_accepted(problem, setup):
     assert refusals({**PROBLEM, **problem}, **setup) == []
@@ -41,11 +39,10 @@ def test_a_draft_needs_only_its_wargame_and_a_title():
     ({"summary": 5, "published": "yes"}, {}, [("problem.summary", "not_a_text", {}), ("problem.published", "not_a_boolean", {})]),
     ({"summary": " ", "body": "", "published": True}, {}, [("problem.summary", "required", {}), ("problem.body", "required", {})]),
     ({"published": True}, {"bot_steps": []}, [("round.bot_steps", "required", {})]),
-    ({}, {"matchups": ["def_vs_bot"]}, [("round.matchups", "unknown_field", {"choices": ("time_limit_s", "bot_steps", "missions")})]),
+    ({}, {"matchups": ["def_vs_bot"]}, [("round.matchups", "unknown_field", {"choices": ("time_limit_s", "bot_steps")})]),
     ({}, {"bot_steps": ["1", "9"]}, [("round.bot_steps[1]", "unknown_step", {"choices": ("1", "2", "3")})]),
     ({}, {"bot_steps": "1"}, [("round.bot_steps", "not_a_text_list", {})]),
     ({}, {"bot_steps": [{}]}, [("round.bot_steps", "not_a_text_list", {})]),
-    ({"wargame": "w2"}, {"missions": LOOT}, [("round.missions[0].check", "loot_not_taken", {})]),
     *(({}, {"time_limit_s": wrong}, [("round.time_limit_s", "not_a_positive_integer", {})]) for wrong in (0, -1, 1.5, True, "60")),
 ])
 def test_a_problem_outside_the_rules_is_refused_at_its_field_with_what_it_allows(problem, setup, refused):

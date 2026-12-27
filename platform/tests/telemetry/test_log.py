@@ -24,7 +24,7 @@ def test_what_one_side_does_is_told_to_that_side_and_staff_only():
     assert told[OPERATOR] == TOLD_BOTH and told[STAFF] == set(log.KINDS)
     assert told[ATTACKER] - TOLD_BOTH == {
         "action.sent", "tool.started", "tool.ended", "command.run", "commands.stopped", "commands.unmarked", "origin.spent",
-        "origin.switched", "origins.spent", "mission.done", "loot.refused"}
+        "origin.switched", "origins.spent", "loot.refused"}
     assert told[DEFENDER] - TOLD_BOTH == {
         "origin.refused", "alert.seen", "rule.applied", "rule.refused", "rule.rolled_back", "defence.mistake"}
 
@@ -68,6 +68,16 @@ def test_a_reader_of_some_kinds_moves_its_cursor_past_the_others():
     page = log.after(ROUND, 0, STAFF, kinds=frozenset({"rule.applied"}))
 
     assert [event["kind"] for event in page.events] == ["rule.applied"] and page.next == log.newest(ROUND, 0, STAFF).next
+
+
+def test_a_stored_event_of_a_kind_removed_since_is_passed_over():
+    first, _, last = (Event.objects.create(round_id=ROUND, kind=kind, body=body) for kind, body in (
+        ("round.started", {"ends_at": None}), ("mission.done", {"key": "visit"}), ("round.judged", {})))
+
+    page = log.after(ROUND, 0, STAFF)
+
+    assert ([event["id"] for event in page.events], page.next, page.more) == ([first.pk, last.pk], last.pk, False)
+    assert [event["id"] for event in log.every(ROUND, STAFF, frozenset(log.KINDS))] == [first.pk, last.pk]
 
 
 @pytest.mark.parametrize("kind, body, player_side, raised", [

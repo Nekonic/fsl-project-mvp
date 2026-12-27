@@ -20,7 +20,7 @@ from training.traffic import customers
 @pytest.fixture
 def read(monkeypatch):
     seen = []
-    for module, name in ((alert_feed, "ingest_alerts"), (attack, "read_commands"), (attack, "note_missions")):
+    for module, name in ((alert_feed, "ingest_alerts"), (attack, "read_commands")):
         monkeypatch.setattr(module, name, lambda found, name=name: seen.append((found.pk, name)))
     return seen
 
@@ -33,7 +33,7 @@ def unavailable(code: str):
 
 
 def test_a_request_reads_what_its_answer_shows_and_only_while_the_round_runs(browser, running, beside, other, read):
-    alerts, commands = [(running.pk, "ingest_alerts")], [(running.pk, "read_commands"), (running.pk, "note_missions")]
+    alerts, commands = [(running.pk, "ingest_alerts")], [(running.pk, "read_commands")]
     asked = {}
     for user, path in ((running.allocation.opened_by, ""), (running.allocation.opened_by, "events/"),
                        (running.allocation.opened_by, "defence/alerts/"), (running.allocation.opened_by, "defence/state/"),
@@ -110,7 +110,7 @@ def test_an_end_is_told_first_then_cuts_the_attacker_off_and_reads_the_round_onc
     lifecycle.end_round(running, "forfeit_attack")
 
     assert order == [("cut", "running", True), ("customers", "ended", True), ("terminal", "ended", True)]
-    assert read == [(running.pk, name) for name in ("ingest_alerts", "read_commands", "note_missions")]
+    assert read == [(running.pk, name) for name in ("ingest_alerts", "read_commands")]
     assert len(kali.matching(attacker.HEARTBEAT_PROGRAM)) == before + 1
     assert Round.objects.get(pk=running.pk).reading_since is None and Round.objects.get(pk=beside.pk).phase == "running"
 

@@ -10,7 +10,6 @@ PROBLEMS = "/api/staff/problems/"
 HTTP, SERVER = "/etc/nginx/defence/http.conf", "/etc/nginx/defence/server.conf"
 SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 RULE = "alert http any any -> any any (sid:1;)\n"
-STEPS = [{"key": "visit", "name": "Visit", "check": "request /"}]
 
 
 def created(as_staff, document) -> dict:
@@ -28,8 +27,8 @@ def contents(stored: dict) -> dict:
 @pytest.mark.parametrize("document", [
     factories.round_problem(),
     factories.round_problem({"wargame": "w2", "published": True}, bot_steps=["1", "3"],
-                            time_limit_s=1200, missions=STEPS),
-    {**factories.round_problem(missions=[]), "start_posture": None},
+                            time_limit_s=1200),
+    {**factories.round_problem(), "start_posture": None},
     {**factories.round_problem(), "start_posture": {"suricata_rules": RULE, "waf_files": {}}},
 ])
 def test_a_problem_is_read_listed_exported_and_imported_unpublished_as_it_was_saved(as_staff, document):
@@ -56,10 +55,7 @@ def test_a_problem_is_read_listed_exported_and_imported_unpublished_as_it_was_sa
     (lambda doc: doc["round"].update(bot_steps=["9"]), "round.bot_steps[0]", "unknown_step",
      {"choices": ["1", "2", "3"]}),
     (lambda doc: doc["round"].update(posture="nowhere"), "round.posture", "unknown_field",
-     {"choices": ["time_limit_s", "bot_steps", "missions"]}),
-    (lambda doc: (doc["problem"].update(wargame="w2"),
-                  doc["round"].update(missions=[{**STEPS[0], "check": "loot"}])),
-     "round.missions[0].check", "loot_not_taken", {}),
+     {"choices": ["time_limit_s", "bot_steps"]}),
     (lambda doc: doc.update(notes={}), "notes", "unknown_field", {"choices": ["problem", "round", "start_posture"]}),
     (lambda doc: doc.update(start_posture=["rules"]), "start_posture", "not_an_object", {}),
     (lambda doc: doc["start_posture"].update(owner="x"), "start_posture.owner", "unknown_field",
@@ -75,7 +71,6 @@ def test_a_problem_is_read_listed_exported_and_imported_unpublished_as_it_was_sa
 ])
 def test_a_broken_document_is_refused_by_path_with_what_it_may_hold_and_nothing_is_saved(
         as_staff, edit, path, code, given):
-    examples.judged_by_changes_alone("w2")
     saved = created(as_staff, factories.round_problem())
     broken = factories.round_problem()
     edit(broken)
@@ -119,7 +114,7 @@ def test_a_save_on_the_current_revision_replaces_that_problem_alone_and_one_on_a
 @pytest.mark.parametrize("side", ["both", "attack", "defence"])
 @pytest.mark.parametrize("posture", [None, "start"])
 def test_an_export_that_names_a_side_is_imported_without_the_keys_removed_since(as_staff, side, posture):
-    exported = factories.round_problem({"side": side, "kind": "round"}, missions=STEPS, matchups=["def_vs_bot"],
+    exported = factories.round_problem({"side": side, "kind": "round"}, missions=[{"key": "visit"}], matchups=["def_vs_bot"],
                                        objectives=[], cards=["A1"], probe_cases=[], traffic=None, benign_every_s=30,
                                        posture=posture)
     exported["start_posture"]["name"] = "start"
@@ -127,7 +122,7 @@ def test_an_export_that_names_a_side_is_imported_without_the_keys_removed_since(
     imported = as_staff.post(f"{PROBLEMS}import/", exported, format="json")
 
     assert imported.status_code == 201, imported.content
-    assert contents(imported.json()) == factories.round_problem(missions=STEPS)
+    assert contents(imported.json()) == factories.round_problem()
 
 
 def test_a_problem_is_deleted_once_its_rounds_have_ended_and_the_round_and_its_record_stay(as_staff):

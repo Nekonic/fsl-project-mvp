@@ -52,7 +52,7 @@ function world(given: { run?: Run | null; checkState?: string; passed?: number |
     [PROGRESS]: () => json({ wargame: "w3", version: 1, check_state: held.checkState, ...(held.run ?? { state: null, allocation: null, started: null, finished: null, lines: [] }) }),
     "GET /api/staff/wargames/w3/range/": () => refusal(404, "not_found"),
     "GET /api/staff/problems/": () => json(held.problems),
-    "GET /api/staff/problems/40/": () => json({ problem: PROBLEM, round: { time_limit_s: 1800, bot_steps: ["1"], missions: null }, start_posture: null }),
+    "GET /api/staff/problems/40/": () => json({ problem: PROBLEM, round: { time_limit_s: 1800, bot_steps: ["1"] }, start_posture: null }),
   }, "", () => json([]));
   const written = () => sent.calls.filter(({ call }) => !call.startsWith("GET ")).map(({ call, body }) => (body ? [call, body] : [call]));
   return { held, sent, written, reads: () => sent.called.filter((call) => call === PROGRESS).length };
@@ -109,7 +109,7 @@ describe("a new wargame", () => {
     expect(main(root).querySelectorAll("input, select")).toHaveLength(2);
     fireEvent.click(main(root).querySelector("a")!);
     expect(at()).toBe("/staff/wargames/new");
-    await vi.waitFor(() => expect(root.querySelectorAll(".tab")).toHaveLength(6));
+    await vi.waitFor(() => expect(root.querySelectorAll(".tab")).toHaveLength(5));
   });
 
   it("is created and checked by one press, and its own address shows the same fields locked with the time that has passed", async () => {
@@ -253,7 +253,7 @@ describe("a stored wargame the form did not make", () => {
     world({ run: failed(NO_PAGES), checkState: "failed", document: { ...document, objectives: [{ ...DOCUMENT.objectives[0]!, key: "docker" in document ? "flag" : "any-value" }] } });
     const root = open(W3);
     await vi.waitFor(() => expect(name(root).value).toBe("Wiki"));
-    expect([root.querySelectorAll(".tab").length, buttons(root, t("staff.quick.make")).length]).toEqual([7, 0]);
+    expect([root.querySelectorAll(".tab").length, buttons(root, t("staff.quick.make")).length]).toEqual([6, 0]);
   });
 });
 
@@ -290,11 +290,11 @@ describe("a wargame that could not be made", () => {
     fireEvent.click(root.querySelector(".pick-actions .btn-primary")!);
     expect([at(), asked.mock.calls]).toEqual([W3, [[t("staff.unsaved")]]]);
     press(main(root), t("staff.quick.by_hand"));
-    await vi.waitFor(() => expect(root.querySelectorAll(".tab")).toHaveLength(7));
+    await vi.waitFor(() => expect(root.querySelectorAll(".tab")).toHaveLength(6));
     expect([image(root).value, root.querySelector<HTMLDetailsElement>(".editor-fold")!.open, buttons(root, t("staff.export")).length]).toEqual(["img-shop", true, 1]);
     press(main(root), t("staff.save"));
     await vi.waitFor(() => expect(written()).toEqual([[SAVE, { wargame: { name: "Wiki", ...TEXTS }, document: { ...DOCUMENT, image: "img-shop" }, base_revision: 4 }]]));
-    expect(root.querySelectorAll(".tab")).toHaveLength(7);
+    expect(root.querySelectorAll(".tab")).toHaveLength(6);
   });
 
   it("names the line of the check that failed, which leads to the 점검 tab", async () => {
@@ -324,6 +324,6 @@ describe("a wargame that could not be made", () => {
     world({ run: failed(NO_PAGES), checkState: "failed", problems: [PROBLEM] });
     const root = open(`${W3}?tab=problems&problem=40`);
     await vi.waitFor(() => expect(field(root, t("staff.problem.title")).value).toBe("Wiki"));
-    expect([root.querySelectorAll(".tab").length, buttons(root, t("staff.quick.make")).length]).toEqual([7, 0]);
+    expect([root.querySelectorAll(".tab").length, buttons(root, t("staff.quick.make")).length]).toEqual([6, 0]);
   });
 });

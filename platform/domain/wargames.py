@@ -4,7 +4,6 @@ import re
 from collections.abc import Mapping, Sequence
 
 from domain.ids_rules import malformed_at
-from domain.missions import KEY, step_errors
 from domain.problems import BODY_MAX
 from domain.problems import text_errors as wording_errors
 from domain.types import FieldError
@@ -12,7 +11,7 @@ from domain.types import FieldError
 WARGAME_KEYS = ("name", "lead", "about")
 EXPORT_KEYS = ("wargame", "document")
 DOCUMENT_KEYS = ("image", "port", "judge_files", "ids_rules", "objectives", "benign_requests",
-                 "attack_requests", "missions")
+                 "attack_requests")
 DEFAULT_PORT = 80
 RESET, CHECK = "reset", "check"
 JUDGE_FILES = (RESET, CHECK)
@@ -27,6 +26,7 @@ SHARED_REQUEST_KEYS = ("name", "title", "correlation", "request", "timeout")
 BENIGN_KEYS = (*SHARED_REQUEST_KEYS, "expected_status", "expected_text")
 ATTACK_KEYS = (*SHARED_REQUEST_KEYS, "expect", "tool", "args", "objectives")
 CORRELATIONS = ("marker", "window")
+KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 CASE_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
 STATUS_LOWEST, STATUS_HIGHEST = 100, 599
 ANSWERED_BELOW = 400
@@ -102,7 +102,6 @@ def document_errors(doc: object, ports: Sequence[int], at: str = "") -> list[Fie
     errors += request_errors(doc.get("benign_requests", []), f"{at}benign_requests", names, BENIGN_KEYS, set())
     errors += request_errors(doc.get("attack_requests", []), f"{at}attack_requests", names, ATTACK_KEYS,
                              objective_keys(doc))
-    errors += step_errors(doc.get("missions", []), f"{at}missions", RESET in judged)
     return errors
 
 

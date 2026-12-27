@@ -1,6 +1,5 @@
 import type { Schemas } from "../../api/client";
 import { t, tFor, type StringKey } from "../../strings";
-import type { MissionStep } from "./MissionsEditor";
 import type { WargameTab } from "./wargamePlace";
 
 export type StoredWargame = Schemas["StoredWargame"];
@@ -67,7 +66,6 @@ export interface WargameDocument {
   objectives: Objective[];
   benign_requests: RequestEntry[];
   attack_requests: RequestEntry[];
-  missions: MissionStep[];
   [extra: string]: unknown;
 }
 
@@ -79,7 +77,7 @@ export interface WargameDraft {
 export function blankWargame(): WargameDraft {
   return {
     wargame: { name: "", lead: "", about: "" },
-    document: { image: "", port: DEFAULT_PORT, judge_files: [], ids_rules: "", objectives: [], benign_requests: [], attack_requests: [], missions: [] },
+    document: { image: "", port: DEFAULT_PORT, judge_files: [], ids_rules: "", objectives: [], benign_requests: [], attack_requests: [] },
   };
 }
 
@@ -96,7 +94,6 @@ export function wargameDraftOf(stored: Pick<StoredWargame, "name" | "lead" | "ab
       objectives: document.objectives ?? [],
       benign_requests: document.benign_requests ?? [],
       attack_requests: document.attack_requests ?? [],
-      missions: document.missions ?? [],
     },
   };
 }
@@ -335,7 +332,6 @@ const WARGAME_FIELDS: Array<[string, StringKey, WargameTab | null]> = [
   ["document.objectives", "staff.wargame.objectives", "objectives"],
   ["document.benign_requests", "staff.wargame.benign", "requests"],
   ["document.attack_requests", "staff.wargame.attack", "requests"],
-  ["document.missions", "staff.wargame.missions", "missions"],
 ];
 
 function wargameField(path: string) {

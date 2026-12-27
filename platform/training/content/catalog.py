@@ -9,7 +9,6 @@ import yaml
 
 from cr.config import SITE_PORT, SITE_PORTS, site_name, site_url
 from cr.errors import ServerError
-from domain.problems import WargameCatalog
 from domain.traffic import TrafficRefused, checked, limit_burst_floor, limit_floor
 from domain.wargames import (
     JUDGE_PARAMETERS,
@@ -60,7 +59,6 @@ class Wargame:
     benign_requests: tuple[str, ...] = ()
     limit_floor_rpm: int | None = None
     limit_floor_burst: int | None = None
-    missions: tuple[dict[str, Any], ...] = ()
     target_image: str = ""
     port: int = SITE_PORT
     ids_rules: str = ""
@@ -71,10 +69,6 @@ class Wargame:
     @property
     def host(self) -> str:
         return site_name(self.id)
-
-    @property
-    def takes_loot(self) -> bool:
-        return RESET in self.judge_files
 
     @property
     def public_url(self) -> str:
@@ -103,9 +97,6 @@ class Wargame:
     def case(self, name: str) -> Case | None:
         return next((case for case in self.cases if case.name == name), None)
 
-    def for_validation(self) -> WargameCatalog:
-        return WargameCatalog(takes_loot=self.takes_loot)
-
 
 def built(wargame_id: str, version: int, document: Mapping[str, Any], name: str = "",
           lead: str = "", about: str = "") -> Wargame:
@@ -122,8 +113,6 @@ def built(wargame_id: str, version: int, document: Mapping[str, Any], name: str 
         benign_requests=benign,
         limit_floor_rpm=limit_floor(floor) if floor else None,
         limit_floor_burst=limit_burst_floor(floor) if floor else None,
-        missions=tuple({"key": step["key"], "name": step["name"], "check": step["check"]}
-                       for step in document.get("missions") or ()),
         target_image=str(document.get("image") or "").strip(), port=int(document.get("port", SITE_PORT)),
         ids_rules=str(document.get("ids_rules") or ""), judge_files=judge_files_of(document),
     )

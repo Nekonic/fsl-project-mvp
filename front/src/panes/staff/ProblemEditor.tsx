@@ -7,7 +7,6 @@ import { useAction, useResource, useSession } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError, type StringKey } from "../../strings";
 import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, Fields, FormGrid, Input, Loading, Stack, Text, TextArea, type Option, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, WithUnit } from "../../ui";
 import { askToLeave, moveTo, navigate, useLeaveGuard, wouldAsk } from "../../router";
-import { MissionsEditor } from "./MissionsEditor";
 import { StartPosture } from "./StartPosture";
 import { blankDraft, built, downloadJson, draftOf, fieldName, minutesOf, sameDraft, secondsOf, textUnder, type Draft } from "./document";
 import { NEW, wargamePlace } from "./wargamePlace";
@@ -236,12 +235,6 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
           <StartPosture posture={draft.start_posture} wargame={wargame} unread={wargames.error} errors={errors}
             onEdit={() => change({ start_posture: { suricata_rules: null, waf_files: {} } })}
             onPosture={(start_posture) => change({ start_posture })} onOwn={ownPosture} />
-
-          <EditorSection>
-            <FormGrid>
-              <MissionsEditor missions={draft.round.missions ?? []} errors={errors} onMissions={(missions) => changeRound({ missions })} />
-            </FormGrid>
-          </EditorSection>
         </Fields>
       </EditorCard>
     </Stack>

@@ -92,8 +92,7 @@ describe("a refusal of the API", () => {
     expect(errorLine({ path: "", ...error })).toContain(said);
   });
 
-  it("of a mission step names no word of the API, and one of an account name says what it may hold", () => {
-    expect(errorLine({ path: "missions[0].check", code: "not_a_check", params: { choices: ["request", "command", "loot"] } })).toBe(t("error.not_a_check"));
+  it("of an account name says what it may hold", () => {
     expect(errorLine({ path: "username", code: "invalid", params: {} })).toBe(t("auth.username_rule"));
     expect(errorLine({ path: "email", code: "invalid", params: {} })).toBe(t("error.invalid"));
   });

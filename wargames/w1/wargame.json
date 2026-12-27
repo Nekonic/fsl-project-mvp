@@ -501,33 +501,6 @@
         },
         "objectives": []
       }
-    ],
-    "missions": [
-      {
-        "key": "visit",
-        "name": "대상 사이트 접속",
-        "check": "request /"
-      },
-      {
-        "key": "scan",
-        "name": "nmap으로 포트 스캔",
-        "check": "command nmap"
-      },
-      {
-        "key": "search",
-        "name": "검색 페이지에 요청 보내기",
-        "check": "request /search/"
-      },
-      {
-        "key": "sqlmap",
-        "name": "sqlmap 실행",
-        "check": "command sqlmap"
-      },
-      {
-        "key": "loot",
-        "name": "데이터 제출",
-        "check": "loot"
-      }
     ]
   }
 }

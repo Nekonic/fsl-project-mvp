@@ -30,7 +30,7 @@ const ANSWERS: Record<string, unknown> = {
   "/api/staff/wargames/w2/check/": { ...CHECK, version: 3, check_state: "failed", state: "failed", lines: failing },
   "/api/staff/images/": [{ id: "image-w2", name: "w2-club", min_disk: 20, size: 1 }],
   "/api/staff/problems/": [PROBLEM],
-  "/api/staff/problems/12/": { problem: PROBLEM, round: { time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null },
+  "/api/staff/problems/12/": { problem: PROBLEM, round: { time_limit_s: 900, bot_steps: ["1"] }, start_posture: null },
   "/api/bot-steps/": [{ id: "1" }, { id: "2" }],
   "/api/staff/users/": [account("operator", { is_staff: true }), account("learner-one"), account("learner-two", { approved: false, disabled: true }), account("waiting-one", { approved: false })],
   "/api/staff/blocks/": [],

@@ -14,10 +14,9 @@ const OWN = 'alert http any any -> any any (msg:"own"; sid:9000001; rev:1;)\n';
 const ADDED = `${OWN}alert http any any -> any any (msg:"added"; sid:9000002; rev:1;)\n`;
 const SERVER = "/etc/nginx/defence/server.conf";
 const HTTP = "/etc/nginx/defence/http.conf";
-const STEPS = [{ key: "step-2", name: "Find the login", check: "request /login/" }];
 const STORED = {
   problem: { id: 12, revision: 3, wargame: "w1", title: "First round", summary: "Old summary", body: "Old body", published: false },
-  round: { time_limit_s: 900, bot_steps: ["1", "2"], missions: null as typeof STEPS | null },
+  round: { time_limit_s: 900, bot_steps: ["1", "2"] },
   start_posture: null as DraftPosture | null,
 };
 const SAVE = "PUT /api/staff/problems/12/";
@@ -75,7 +74,7 @@ describe("a save of a problem", () => {
     for (const step of ["1", "3", "1"]) fireEvent.click(level(root, step));
     expect(await save()).toEqual({
       base_revision: 3, problem: { wargame: "w1", title: "New title", summary: "New summary", body: "New body", published: false },
-      round: { time_limit_s: 1200, bot_steps: ["1", "2", "3"], missions: null }, start_posture: null,
+      round: { time_limit_s: 1200, bot_steps: ["1", "2", "3"] }, start_posture: null,
     });
     expect(root.textContent).toContain(t("staff.saved"));
     type(title, "Newer title");
@@ -98,35 +97,13 @@ describe("a save of a problem", () => {
     expect(limit.value).toBe(shown);
   });
 
-  it("asks for no side, names one Agent level and sends the mission steps it holds", async () => {
-    const { root, title, save } = await opened({ ...STORED, round: { ...STORED.round, missions: STEPS } });
+  it("asks for no side and names one Agent level", async () => {
+    const { root, title, save } = await opened();
     type(title, "New title");
     const labels = [...root.querySelectorAll(".label")].map((one) => one.textContent);
-    expect(labels).toEqual(expect.arrayContaining([t("staff.round.bot_steps"), t("staff.round.missions")]));
+    expect(labels).toContain(t("staff.round.bot_steps"));
     expect([...root.querySelectorAll("button")].filter((one) => one.textContent === tFor("side", "attack"))).toEqual([]);
-    const sent = await save();
-    expect([Object.keys(sent.problem).includes("side"), sent.round.missions]).toEqual([false, STEPS]);
-  });
-
-  it("sends the mission steps that were added, each under a key of its own", async () => {
-    const { root, save } = await opened({ ...STORED, round: { ...STORED.round, missions: STEPS } });
-    const rows = () => [...root.querySelectorAll(".line-grid")];
-    press(root, t("staff.round.mission_add"));
-    type(field(rows()[1]!, t("staff.round.mission_name")), "Scan");
-    fireEvent.change(field(rows()[1]!, t("staff.round.mission_kind")), { target: { value: "command" } });
-    type(field(rows()[1]!, t("staff.round.mission_value.command")), "nmap");
-    press(root, t("staff.round.mission_add"));
-    fireEvent.change(field(rows()[2]!, t("staff.round.mission_kind")), { target: { value: "loot" } });
-    press(rows()[0]!, t("staff.remove"));
-    expect((await save()).round.missions).toEqual([{ key: "step-3", name: "Scan", check: "command nmap" }, { key: "step-4", name: "", check: "loot" }]);
-  });
-
-  it("marks the field of a mission step that was refused, and no other", async () => {
-    const { root, title, save } = await opened({ ...STORED, round: { ...STORED.round, missions: STEPS } },
-      { [SAVE]: () => json({ errors: [{ path: "round.missions[0].check", code: "not_a_check", params: {} }] }, 400) });
-    type(title, "New title");
-    await save();
-    await waitFor(() => expect([...root.querySelectorAll(".line-grid .is-bad")].map((one) => (one as HTMLInputElement).value)).toEqual([STEPS[0]!.check.split(" ").slice(1).join(" ")]));
+    expect(Object.keys((await save()).problem)).not.toContain("side");
   });
 
   it("that is refused names each field in Korean over the form, says why under the field and keeps what was typed", async () => {
@@ -135,7 +112,6 @@ describe("a save of a problem", () => {
       ["problem.summary", t("staff.problem.summary")],
       ["round.time_limit_s", t("staff.round.time_limit")],
       ["round.bot_steps[0]", t("staff.field.nth", { field: t("staff.round.bot_steps"), n: 1 })],
-      ["round.missions[0].name", t("staff.field.nth", { field: t("staff.round.missions"), n: 1 })],
       ["round", t("staff.round.title")],
       ["round.speed", `${t("staff.round.title")} / speed`],
       ["colour", `${t("staff.field.document")} / colour`],
@@ -143,7 +119,7 @@ describe("a save of a problem", () => {
       [`start_posture.waf_files.${HTTP}`, `${t("staff.problem.start_posture")} / ${t("pane.waf")} / ${HTTP}`],
     ];
     const { root, title, save } = await opened(
-      { ...STORED, round: { ...STORED.round, missions: STEPS }, start_posture: { suricata_rules: ADDED, waf_files: { [SERVER]: "y\n", [HTTP]: "x\n" } } },
+      { ...STORED, start_posture: { suricata_rules: ADDED, waf_files: { [SERVER]: "y\n", [HTTP]: "x\n" } } },
       { [SAVE]: () => json({ errors: refused.map(([path], index) => ({ path, code: "invalid", line: index + 1, params: {} })) }, 400) });
     const at = (index: number) => errorLine({ path: "", code: "invalid", line: index + 1, params: {} });
     expect(root.querySelector(`[aria-label="${HTTP}"]`)).toBeNull();
@@ -151,7 +127,7 @@ describe("a save of a problem", () => {
     await save();
     expect(root.textContent).toContain(t("staff.save_errors_title"));
     expect([...root.querySelectorAll(".error-path")].map((one) => one.textContent)).toEqual(refused.map(([, name]) => name));
-    expect([...root.querySelectorAll("fieldset .field-error")].map((one) => one.textContent)).toEqual([3, 2, 0, 1, 8, 9, 4].map(at));
+    expect([...root.querySelectorAll("fieldset .field-error")].map((one) => one.textContent)).toEqual([3, 2, 0, 1, 7, 8].map(at));
     expect([...root.querySelectorAll(".editor.is-bad textarea")].map((one) => one.getAttribute("aria-label"))).toEqual([RULES, HTTP]);
     expect(title.value).toBe("New title");
   });
@@ -247,7 +223,7 @@ describe("publishing a problem", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(40));
     expect(bodiesOf<Saved>(served, CREATE).at(-1)).toEqual({
       problem: { wargame: "w2", title: "New round", summary: "", body: "", published: false },
-      round: { time_limit_s: 1800, bot_steps: ["1", "2", "3"], missions: null }, start_posture: null,
+      round: { time_limit_s: 1800, bot_steps: ["1", "2", "3"] }, start_posture: null,
     });
   });
 });

@@ -450,29 +450,24 @@ describe("the problem memo", () => {
   });
 });
 
-describe("the attacker's missions", () => {
-  const STEP_LINES = [
-    { key: "visit", name: "Visit the site", group: "step", done: true },
-    { key: "scan", name: "Scan the ports", group: "step", done: false },
+describe("the attacker's objectives", () => {
+  const OBJECTIVES = [
+    { key: "partial", name: "Some accounts", state: "lost", penalty: false },
+    { key: "admin", name: "The admin account", state: "kept", penalty: false },
+    { key: "full", name: "Every account", state: "lost", penalty: true },
   ];
-  const OBJECTIVE_LINES = [
-    { key: "partial", name: "Some accounts", group: "objective", done: true },
-    { key: "admin", name: "The admin account", group: "objective", done: false },
-  ];
-  const heads = () => [...document.querySelectorAll(".missions-head")].map((head) => head.textContent);
-  const rows = () => [...document.querySelectorAll(".mission")].map((row) => row.textContent);
+  const listed = () => [...document.querySelectorAll(".memo-card h4, .memo-card li")].map((line) => line.textContent);
 
-  it("number the steps to do, mark a fallen objective, and leave their count beside the closed memo", async () => {
-    serveRound({ round: { matchup: "sandbox", players: [human("attack", "learner"), human("defence", "learner")] }, state: { missions: [...STEP_LINES, ...OBJECTIVE_LINES] } });
+  it.each(["sandbox", "atk_vs_bot"])("are all a %s round's memo lists, a taken one marked, with their count beside the closed memo", async (matchup) => {
+    serveRound({ round: { matchup, players: [human("attack", "learner"), ...(matchup === "sandbox" ? [human("defence", "learner")] : [])] }, state: { objectives: OBJECTIVES } });
     openConsole("attack", "learner");
-    await waitFor(() => expect(heads()).toEqual([t("missions.steps"), t("missions.objectives")]));
-    expect(rows()).toEqual(["Visit the site", "2Scan the ports", `Some accounts${t("objective.lost")}`, "The admin account"]);
+    await waitFor(() => expect(listed()).toEqual([t("memo.objectives"), `Some accounts${t("objective.lost")}`, "The admin account", "Every account"]));
     fireEvent.click(screen.getByRole("button", { name: t("memo.close") }));
-    expect(document.querySelector(".memo-count")?.textContent).toBe(t("missions.count", { done: 2, total: 4 }));
+    expect(document.querySelector(".memo-count")?.textContent).toBe(t("memo.count", { done: 1, total: 3 }));
   });
 
   it("are never on the defender's memo", async () => {
-    serveRound({ round: { problem: 7, matchup: "def_vs_bot" }, state: { missions: OBJECTIVE_LINES } });
+    serveRound({ round: { problem: 7, matchup: "def_vs_bot" }, state: { objectives: OBJECTIVES } });
     openConsole("defence");
     await waitFor(() => expect(document.querySelector(".memo-card")?.textContent).toContain("Problem summary"));
     expect(document.body.textContent).not.toContain("The admin account");
@@ -502,13 +497,13 @@ describe("the sandbox console", () => {
     ]);
   });
 
-  it("shows the missions in the memo only beside a red tool", async () => {
-    serveRound({ round: { matchup: "sandbox" }, state: { missions: [{ key: "scan", name: "Scan the ports", group: "step", done: false }] } });
+  it("shows the objectives in the memo only beside a red tool", async () => {
+    serveRound({ round: { matchup: "sandbox" }, state: { objectives: [{ key: "partial", name: "Some accounts", state: "kept", penalty: false }] } });
     openConsole("defence", "learner");
     await waitFor(() => expect(document.querySelector(".memo-card")).toBeTruthy());
-    expect(screen.queryByText("Scan the ports")).toBeNull();
+    expect(screen.queryByText("Some accounts")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: t("pane.terminal_kali") }));
-    expect(await screen.findByText("Scan the ports")).toBeTruthy();
+    expect(await screen.findByText("Some accounts")).toBeTruthy();
   });
 
   it("keeps the memo closed when the other side's tool is opened", async () => {

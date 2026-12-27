@@ -41,7 +41,7 @@ def site(*changes, reset=None, owner="root 700"):
 
 
 def judged(judge_files=("reset", "check"), objectives=tuple(OBJECTIVES), started=AT - timedelta(minutes=30)):
-    examples.stored_as("w2", judge_files=list(judge_files), objectives=list(objectives), missions=[])
+    examples.stored_as("w2", judge_files=list(judge_files), objectives=list(objectives))
     return rounds.opened(rounds.problem("w2"), started=started)
 
 

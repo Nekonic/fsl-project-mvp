@@ -10,16 +10,9 @@ from training.content.trials import KINDS as TRIED_KINDS
 from training.content.trials import STATES as TRY_STATES
 
 
-class MissionStep(serializers.Serializer):
-    key = serializers.CharField()
-    name = serializers.CharField()
-    check = serializers.CharField()
-
-
 class RoundSetup(serializers.Serializer):
     time_limit_s = serializers.IntegerField(allow_null=True, required=False)
     bot_steps = serializers.ListField(child=serializers.CharField(), required=False)
-    missions = MissionStep(many=True, allow_null=True, required=False)
 
 
 class StartPosture(serializers.Serializer):

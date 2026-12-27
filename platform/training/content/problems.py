@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -133,7 +132,7 @@ def problem(problem_id: int) -> Problem:
 def setup_document(setup: RoundSetup | None) -> dict | None:
     if setup is None:
         return None
-    return {"time_limit_s": setup.time_limit_s, "bot_steps": setup.bot_steps, "missions": setup.missions}
+    return {"time_limit_s": setup.time_limit_s, "bot_steps": setup.bot_steps}
 
 
 def setup_of(found: Problem) -> RoundSetup | None:
@@ -163,8 +162,7 @@ def export(problem_id: int) -> dict:
 
 def known_wargames(unchecked: frozenset[str]) -> dict[str, WargameCatalog]:
     steps = bot_catalog.step_ids()
-    return {**{key: WargameCatalog(steps=steps, takes_loot=True) for key in unchecked},
-            **{key: replace(value.for_validation(), steps=steps) for key, value in read_catalog().items()}}
+    return {key: WargameCatalog(steps=steps) for key in (*unchecked, *read_catalog())}
 
 
 def validate(doc: object) -> list[errors.FieldError]:
@@ -240,7 +238,7 @@ def first_problem(version: WargameVersion) -> None:
             save_document({"problem": {"wargame": found.pk, "title": found.name,
                                        "summary": strings.line("problem.first_summary"), "body": found.about, "published": True},
                            "round": {"time_limit_s": FIRST_PROBLEM_SECONDS,
-                                     "bot_steps": sorted(bot_catalog.step_ids()), "missions": None},
+                                     "bot_steps": sorted(bot_catalog.step_ids())},
                            "start_posture": None}, author=version.author)
     except Exception:
         logger.exception("%s passed its first check and its first problem was not published", found.pk)
@@ -292,7 +290,6 @@ def written(found: Problem, doc: Mapping) -> None:
     RoundSetup.objects.update_or_create(problem=found, defaults={
         "time_limit_s": setup.get("time_limit_s"),
         "bot_steps": setup.get("bot_steps", []),
-        "missions": setup.get("missions"),
     })
 
 
@@ -315,12 +312,6 @@ def objectives_part(declared: catalog.Wargame) -> list[dict[str, Any]]:
     return [{"key": tier.key, "name": tier.name, "rule": tier.rule} for tier in declared.objectives]
 
 
-def missions_part(declared: catalog.Wargame, setup: RoundSetup | None) -> list[dict[str, Any]]:
-    if setup is not None and setup.missions is not None:
-        return list(setup.missions)
-    return [dict(step) for step in declared.missions]
-
-
 def declared_round_part(declared: catalog.Wargame) -> dict[str, Any]:
     return {"benign_cases": list(declared.benign_cases), "limit_floor_rpm": declared.limit_floor_rpm,
             "limit_floor_burst": declared.limit_floor_burst}
@@ -336,7 +327,6 @@ def snapshot(found: Problem) -> dict[str, Any]:
         "start_posture": found.start_posture,
         "objectives": objectives_part(declared),
         "cases": declared.round_cases,
-        "missions": missions_part(declared, setup),
         "round": None,
     }
     if setup is not None:
@@ -355,7 +345,6 @@ def wargame_snapshot(wargame_id: str) -> dict[str, Any]:
         "start_posture": None,
         "objectives": objectives_part(declared),
         "cases": declared.round_cases,
-        "missions": missions_part(declared, None),
         "round": {"time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [],
                   **declared_round_part(declared)},
     }
