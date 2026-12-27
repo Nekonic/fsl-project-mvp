@@ -1422,7 +1422,7 @@ flowchart TB
 
 | VM | 맡는 일 |
 |---|---|
-| kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀 |
+| kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀. 실제 인터넷에도 연결되어 `apt`나 `git`으로 도구를 받음 |
 | infra | 라우터(nftables, 공인 IP 121.134.88.42), 사이트의 TLS를 끝내는 nginx, Suricata 센서(라우터의 `dmz` NIC), log-server, 정상 트래픽을 보내는 Locust |
 | waf | nginx와 ModSecurity, CRS. 모든 공격이 여기를 지남 |
 | target | 워게임의 앱. w1은 Docker 컨테이너 `board`, `board-db`이고 DB는 VM 안 Docker 내부망에만 있음. w2는 VM에 설치한 nginx, PHP-FPM, MariaDB이고 DB는 VM 안에서만 받음 |
@@ -1438,7 +1438,7 @@ flowchart TB
   그래서 모든 stack이 같은 주소를 씀.
 - 격리는 Neutron 보안 그룹과 port security가 맡음. Kali나 WAF의 root로도 바꿀 수 없음.
 - kali, waf, infra는 `deploy/roles/<역할>/install.sh`로 미리 구운 역할 이미지로, target은 워게임 문서의 `image`로
-  부팅하고, 부팅할 때 인터넷에 나가지 않음.
+  부팅하고, 부팅할 때 인터넷에서 받는 파일은 없음. 인터넷은 kali만 `cr-outside` 라우터로 연결됨(`docs/OPENSTACK.md` §2.6).
 
 #### 연결
 

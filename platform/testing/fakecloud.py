@@ -25,7 +25,7 @@ DELETING = "DELETE_IN_PROGRESS"
 class Cloud:
     def __init__(self):
         self.counter = itertools.count(1)
-        self.networks, self.subnets, self.ports, self.groups = [], [], [], []
+        self.networks, self.subnets, self.ports, self.groups, self.routers = [], [], [], [], []
         self.servers, self.keypairs, self.stacks = [], [], []
         self.images = [{"id": f"img-{role}", "name": f"cr-{role}-bake1", "status": "active"}
                        for role in ("kali", "waf", "infra")]
@@ -50,6 +50,7 @@ class Cloud:
         self.subnets.append({"id": "sub-mgmt", "network_id": "net-mgmt", "cidr": MANAGEMENT_CIDR,
                              "enable_dhcp": True, "gateway_ip": None, "name": "cr-mgmt", "ip_version": 4})
         self.groups += [{"id": f"g-{name}", "name": name, "security_group_rules": []} for name in fabric.GROUPS]
+        self.routers.append({"id": "router-outside", "name": fabric.ROUTER, "external_gateway_info": {"network_id": "net-out"}})
         self.servers.append({"id": PLATFORM, "name": "cr-platform", "status": "ACTIVE", "metadata": {},
                              openstack.LAUNCHED: "2026-11-18T00:00:00.000000",
                              "addresses": {net["name"]: [{"addr": "10.31.0.2", openstack.FIXED: "fixed",
@@ -170,7 +171,8 @@ class Cloud:
             return 200, {"stacks": [{key: value for key, value in stack.items() if key not in ("owned", "template")}
                                     for stack in self.listed(self.stacks, query)]}
         for key, items in (("/v2.0/networks", self.networks), ("/v2.0/subnets", self.subnets),
-                           ("/v2.0/ports", self.ports), ("/v2.0/security-groups", self.groups)):
+                           ("/v2.0/ports", self.ports), ("/v2.0/security-groups", self.groups),
+                           ("/v2.0/routers", self.routers)):
             if path.startswith(key):
                 return 200, {key.rsplit("/", 1)[1].replace("-", "_"): self.listed(items, query)}
         if path.startswith("/servers/detail"):

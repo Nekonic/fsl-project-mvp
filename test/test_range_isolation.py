@@ -13,6 +13,7 @@ BOARD = "board"
 SITE = plays.site_name("w1")
 ROUTER = "121.134.88.42"
 CLOUD_METADATA = "169.254.169.254"
+INTERNET = ("1.1.1.1", 443)
 LOG_COLLECTOR = re.compile(r'Target="([\d.]+)"')
 UPSTREAM = re.compile(r"^\s*server\s+([\d.]+):(\d+);", re.M)
 HOP = re.compile(r"^\s*\d+\s+(\S+)", re.M)
@@ -63,11 +64,21 @@ def opened(played: plays.Played, role: str, targets: list[tuple[str, int]]) -> l
 
 
 @pytest.mark.parametrize("role", [ATTACKER, WAF, BOARD])
-def test_no_vm_an_attack_can_take_reaches_the_platform_the_internet_or_the_cloud_s_metadata(played, facts, role):
+def test_no_vm_an_attack_can_take_reaches_the_platform_or_the_cloud_s_metadata_and_kali_alone_the_internet(played, facts, role):
     platform = [(address, port) for address in facts["platform"] for port in (22, 8000, 9200)]
     way = facts["its own way"][role]
+    open_to = [way, INTERNET] if role == ATTACKER else [way]
 
-    assert platform and opened(played, role, [way, *platform, ("1.1.1.1", 443), (CLOUD_METADATA, 80)]) == [way]
+    assert platform and opened(played, role, [way, INTERNET, *platform, (CLOUD_METADATA, 80)]) == open_to
+
+
+def test_kali_installs_a_tool_from_the_internet(played):
+    fetched = run(ATTACKER, ["curl", "-sS", "-m", "30", "-o", "/dev/null", "-w", "%{http_code}", "https://github.com"],
+                  allocation=played.allocation)
+    updated = run(ATTACKER, ["apt-get", "-o", "Acquire::Retries=3", "update"], timeout=240, allocation=played.allocation)
+
+    assert fetched.stdout.strip() == "200", fetched.output
+    assert updated.ok and "Failed to fetch" not in updated.output, updated.output[-800:]
 
 
 def test_kali_reaches_the_site_through_the_waf_alone(played, facts):

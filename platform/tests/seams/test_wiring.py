@@ -74,6 +74,7 @@ def test_a_device_whose_ports_are_gone_is_not_drawn():
     cloud = fakecloud.Cloud()
     plan = stack_plan.plan(DECLARED.definitions["w1"], 1, DECLARED.origins, DECLARED.default_origin, "10.31.0.2")
     parameters = {"key_name": "k", "control_network": "net-mgmt", "control_group": "g", "senders_group": "s",
+                  "outside_group": "o",
                   **{f"{kind}_{role}": "x" for kind in ("image", "flavor") for role in stack_plan.ROLES},
                   **{f"group_{lan.name}": "g" for lan in plan.lans}}
     cloud.create_stack(openstack.stack_body(plan, openstack.template(plan), parameters, "digest", 30))

@@ -21,8 +21,8 @@ def text(role_file):
     return (ROLES / role_file).read_text()
 
 
-def slot_env(role, declared=DECLARED, wargame="w1"):
-    plan = stack_plan.plan(declared.definitions[wargame], 1, declared.origins, declared.default_origin, "10.31.0.2")
+def slot_env(role, declared=DECLARED, wargame="w1", **given):
+    plan = stack_plan.plan(declared.definitions[wargame], 1, declared.origins, declared.default_origin, "10.31.0.2", **given)
     [env] = [node.env for node in plan.nodes if node.role == role]
     return env
 
@@ -32,6 +32,7 @@ def kali(tmp_path):
     return Host(tmp_path, ip="""case "$*" in
   "-o -4 addr show") printf '1: lo    inet 127.0.0.1/8 scope host lo\\n2: ens3    inet %s/24 scope global ens3\\n' "$HELD";;
   "route show default") echo "default via 121.134.88.42 dev ens3 onlink";;
+  "-o route get 10.31.0.254") echo "10.31.0.254 dev ens4 src 10.31.0.80 uid 0";;
   *) echo "$*" >> "$ROOT/log";;
 esac""", wg='cat "$6" > "$ROOT/key"; echo "$*" >> "$ROOT/log"', iptables="""shift 2; verb=$1; chain="$ROOT/nat-$2"; shift 2
 case "$verb" in
@@ -56,6 +57,19 @@ def test_kali_boots_with_every_origin_of_an_attacker_and_sends_from_the_first(ka
     operators = {address for origin in DECLARED.origins if origin.operator
                  for address in stack_plan.origin_addresses(origin.subnet, origin.addresses)}
     assert operators and not operators & {origin.split("/")[0] for origin in origins}
+
+
+def test_kali_sends_the_router_its_attacks_and_everything_else_to_the_way_outside(kali):
+    env = slot_env("kali", outside="10.31.0.254")
+    kali.write(stack_plan.SLOT_ENV, stack_plan.slot_env(env))
+
+    booted = kali.run(text("kali/slot-boot"), HELD=env["INTERNET_ADDRESS"])
+
+    assert booted.returncode == 0, booted.stderr
+    assert kali.log()[-7:] == [
+        "route replace default via 10.31.0.254 dev ens4 table 100", *(f"rule del pref {held}" for held in (100, 110, 120)),
+        f"rule add pref 100 to {ROUTER} lookup main", "rule add pref 110 lookup main suppress_prefixlength 0",
+        "rule add pref 120 lookup 100"]
 
 
 @pytest.mark.parametrize("env, held", [({"ORIGINS": ""}, "5.188.10.9"), ({}, "5.188.10.200")])

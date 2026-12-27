@@ -1,3 +1,4 @@
+import ipaddress
 import itertools
 import stat
 
@@ -11,7 +12,7 @@ INSIDE = cloud_config.read(cloud_config.EXAMPLE).inside
 class Neutron:
     def __init__(self):
         self.networks, self.subnets, self.keypairs, self.ports = [], [], [], []
-        self.groups, self.rules = [], []
+        self.groups, self.rules, self.routers = [], [], []
         self.calls = []
         self.ids = itertools.count(1)
 
@@ -22,7 +23,9 @@ class Neutron:
         resource = path.split("?", 1)[0]
         if verb == "GET":
             if resource == "v2.0/networks":
-                return {"networks": self.networks}
+                return {"networks": [{"id": "net-provider"}] if "router:external" in path else self.networks}
+            if resource == "v2.0/routers":
+                return {"routers": self.routers}
             if resource == "v2.0/subnets":
                 return {"subnets": self.subnets}
             if resource == "v2.0/ports":
@@ -44,6 +47,16 @@ class Neutron:
             network = next(n for n in self.networks if n["id"] == resource.split("/")[2])
             network["tags"] = list(body["tags"])
             return {"tags": network["tags"]}
+        if verb == "POST" and resource == "v2.0/routers":
+            self.routers.append(dict(body["router"], id=f"router-{next(self.ids)}"))
+            return {"router": self.routers[-1]}
+        if verb == "PUT" and resource.endswith("_router_interface"):
+            port = next(p for p in self.ports if p["id"] == body["port_id"])
+            if resource.endswith("remove_router_interface"):
+                self.ports.remove(port)
+            else:
+                port.update(device_id=resource.split("/")[2], device_owner="network:router_interface")
+            return {}
         if verb == "POST" and resource == "v2.0/subnets":
             made = [dict(s, id=f"sub-{next(self.ids)}") for s in body["subnets"]]
             for subnet in made:
@@ -76,7 +89,7 @@ class Neutron:
             kind, ident = resource.rsplit("/", 2)[-2:]
             pool = {"networks": self.networks, "subnets": self.subnets,
                     "os-keypairs": self.keypairs, "ports": self.ports,
-                    "security-groups": self.groups, "security-group-rules": self.rules}[kind]
+                    "security-groups": self.groups, "security-group-rules": self.rules, "routers": self.routers}[kind]
             pool[:] = [r for r in pool if r.get("id", r.get("name")) != ident]
             return {}
         raise AssertionError(call)
@@ -129,8 +142,29 @@ def test_a_slot_s_control_ports_reach_the_platform_alone_and_the_platform_admits
         assert cloud.held("egress", group) == sorted([from_the_platform, (
             ("ethertype", "IPv4"), ("port_range_max", 67), ("port_range_min", 67), ("protocol", "udp"))]), (
             "open egress lets a learner's shell reach the cloud's metadata service through the control port")
-    [port] = cloud.ports
+    [port] = [port for port in cloud.ports if port["name"] != fabric.ROUTER]
     assert (port["security_groups"], port["device_id"]) == ([reach], "srv-platform")
+
+
+def test_kali_s_group_reaches_the_internet_and_no_private_network_or_the_metadata_address(cloud, platform):
+    platform("srv-platform").ensure_fabric()
+
+    [router], [port] = cloud.routers, [port for port in cloud.ports if port["name"] == fabric.ROUTER]
+    open_to = [ipaddress.ip_network(dict(rule)["remote_ip_prefix"]) for rule in cloud.held("egress", fabric.OUTSIDE_GROUP)]
+    reached = lambda address: any(ipaddress.ip_address(address) in network for network in open_to)
+    assert router["external_gateway_info"] == {"network_id": "net-provider"}
+    assert (port["device_id"], port["fixed_ips"]) == (router["id"], [{"ip_address": "10.31.0.254"}])
+    assert cloud.held("ingress", fabric.OUTSIDE_GROUP) == []
+    assert all(map(reached, ("1.1.1.1", "8.8.8.8", "140.82.112.3", "203.0.113.9", "11.0.0.1", "172.32.0.1", "192.167.255.255")))
+    assert not any(map(reached, ("10.0.0.10", "10.20.0.143", "10.31.0.2", "172.16.0.1", "172.31.255.255", "192.168.2.247",
+                                 "169.254.169.254")))
+
+
+def test_the_way_outside_takes_the_external_network_the_project_s_own_router_uses(cloud, platform):
+    cloud.routers.append({"id": "router-own", "name": "dba", "external_gateway_info": {"network_id": "net-used"}})
+    platform("srv-platform").ensure_fabric()
+
+    assert cloud.routers[-1]["external_gateway_info"] == {"network_id": "net-used"}
 
 
 @pytest.mark.parametrize("older", ["open egress", "no notice port"])
@@ -178,13 +212,14 @@ def test_a_replaced_platform_takes_over_the_port_its_predecessors_left_and_so_th
     for server in ("srv-older", "srv-old"):
         platform(server).ensure_fabric()
         for port in cloud.ports:
-            port.update(device_id="", device_owner="")
+            if port["name"] != fabric.ROUTER:
+                port.update(device_id="", device_owner="")
     cloud.ports.append(dict(cloud.ports[0], id="port-extra"))
     first = cloud.ports[0]["id"]
 
     platform("srv-platform").ensure_fabric()
 
-    assert [(port["id"], port["device_id"]) for port in cloud.ports] == [(first, "srv-platform")], (
+    assert [(port["id"], port["device_id"]) for port in cloud.ports if port["name"] != fabric.ROUTER] == [(first, "srv-platform")], (
         "a port left per replace kept the management subnet in use, and bin/cloud down failed")
 
 
@@ -203,4 +238,4 @@ def test_taking_the_fabric_down_removes_all_it_owns_and_nothing_else(cloud, plat
     platform("srv-platform").teardown_fabric()
 
     assert [network["id"] for network in cloud.networks] == ["net-scratch"]
-    assert (cloud.ports, cloud.subnets, cloud.keypairs, cloud.groups) == ([], [], [], [])
+    assert (cloud.ports, cloud.subnets, cloud.keypairs, cloud.groups, cloud.routers) == ([], [], [], [], [])

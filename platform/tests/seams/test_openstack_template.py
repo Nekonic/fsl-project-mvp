@@ -60,7 +60,8 @@ def test_every_port_keeps_its_group_and_only_kali_and_the_router_may_send_from_a
         lan, control = tagged(port, "cr.lan"), tagged(port, "cr.lan") == "control"
         assert "port_security_enabled" not in port and "cr.slot=3" in port["tags"], name
         groups = {group["get_param"] for group in port["security_groups"]}
-        assert groups == ({"control_group"} | ({"senders_group"} if name == "port_cr-infra_control" else set())
+        extra = {"port_cr-infra_control": {"senders_group"}, "port_cr-kali_control": {"outside_group"}}
+        assert groups == ({"control_group"} | extra.get(name, set())
                           if control else {f"group_{lan}"}), name
         assert not control or port["network"] == {"get_param": "control_network"}
     assert {name: port["allowed_address_pairs"] for name, port in ports.items() if "allowed_address_pairs" in port} == {

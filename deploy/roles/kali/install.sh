@@ -94,6 +94,11 @@ first_boot_updates_done() {
   /usr/lib/systemd/systemd-update-done
 }
 
+names_from_the_internet() {
+  install -d -m 0755 /etc/systemd/resolved.conf.d
+  install -m 0644 resolved.conf /etc/systemd/resolved.conf.d/outside.conf
+}
+
 sealed_for_snapshot() {
   cloud-init clean --logs
   rm -f /var/log/audit/audit.log /var/log/audit/audit.log.* /var/spool/rsyslog/imfile-state:*
@@ -137,4 +142,5 @@ cloud_init_trimmed
 dhcp_lease_without_waits
 idle_units_masked
 first_boot_updates_done
+names_from_the_internet
 sealed_for_snapshot

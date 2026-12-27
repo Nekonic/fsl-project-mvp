@@ -350,12 +350,13 @@ every try although the install those indexes allow worked.
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub, pypi.org and files.pythonhosted.org (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` and Locust |
 | a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | mirror.kakao.com (Ubuntu), the registries its `compose.yaml` names, and whatever its `install.sh` downloads | the site's packages and container images |
 
-A range stack has no way to the Internet: none of its LANs has a Neutron
-router, and each range VM's control port on `cr-mgmt` (no gateway, DNS
-`0.0.0.0`) is in the group `cr-mgmt`, whose egress reaches only the platform
-and DHCP (§3.5). Everything a range VM runs is in its baked image; only the
-bakes of role and target images need egress. `test/test_range_isolation.py` checks that no learner shell
-reaches the Internet or the metadata address (§8).
+Of a range stack only Kali reaches the Internet, so a learner installs tools with `apt`, `git` or `pip`. None of the stack's
+LANs has a Neutron router. The fabric's router `cr-outside` joins `cr-mgmt` at its last address (10.31.0.254) and does source
+NAT to the external network. Kali's control port is also in the group `cr-outside`, whose egress goes to every address but
+10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and 169.254.0.0/16, so root on Kali reaches no private network, no other range and no
+metadata address through it. Kali's `slot-boot` keeps the range's router on the `internet` NIC and sends the rest through
+`cr-outside`; its names come from 1.1.1.1 and 8.8.8.8. The WAF, the infra and the target have no way out: their control ports
+reach only the platform and DHCP (§3.5). `test/test_range_isolation.py` checks both (§8).
 
 ## 3. Project, user, quotas, flavors, keys, groups, images
 
@@ -384,8 +385,10 @@ entry sets `user_domain_name` and `project_domain_name` to `fsl`. The project ha
 20 VMs, 23 vCPU and 46 GB for 4. With `compute.max_ranges` at 0 the platform reads the number of ranges from the same
 quota: the instances left after its own VM, divided by 4 (§6.4), which gives 2 and 4.
 
-- Security groups: `default`, the platform VM's own, `cr-bake`, the fabric's three and three `cr-lan-` groups for any number
-  of ranges (§3.5) make 9, and Neutron's default quota is 10.
+- Security groups: `default`, the platform VM's own, `cr-bake`, the fabric's four and three `cr-lan-` groups for any number
+  of ranges (§3.5) make 10, which is Neutron's default quota, so README sets it to 20. `cr-outside` holds 40 rules; the default
+  quota is 100 rules.
+- The external network gives one address to the router `cr-outside`.
 - Each range stack also has four networks, five subnets (the `internet` LAN holds two) and 12 ports of its own (§6). The
   fabric holds one network, `cr-mgmt`, with one subnet.
 - Nova has no per-project disk quota. The flavor disk of every VM is space that the compute node's instance storage must
@@ -435,6 +438,7 @@ makes every stack stale (§6).
 | `cr-reach` | fabric | on the platform's `cr-mgmt` port; nothing in except udp 123 (NTP) from members of `cr-mgmt`, and tcp 5140 (the collector) and tcp 5141 (the boxes' notices) from members of `cr-senders` |
 | `cr-mgmt` | fabric | on every range VM's control port; all IPv4 in, only from members of `cr-reach` (the platform's `cr-mgmt` port); out only to members of `cr-reach` and to udp 67 (DHCP) |
 | `cr-senders` | fabric | also on each stack's infra control port, the only sender the collector and the notice port take; no rule in; out only to members of `cr-reach` and to udp 67 |
+| `cr-outside` | fabric | also on each stack's Kali control port; no rule in; out to every IPv4 address but the private ranges and 169.254.0.0/16 (40 rules, `fabric.outside_networks`) |
 | `cr-lan-<digest>` | the platform, before it creates a range stack | one per distinct LAN rule set, shared by every stack; `<digest>` is the first 12 hex of the rules' SHA-256. Three for w1 and w2 alike: all IPv4 in (`internet`, `dmz`), all in from 10.30.128.0/24 (`web`), tcp 514 from 172.29.0.0/24 (`mgmt`) (§6) |
 
 Neutron gives a new group an allow-all egress rule for IPv4 and IPv6. For
@@ -512,7 +516,7 @@ Glance holds these kinds of image:
 | the role images, `<role>-<date>-<time>` (**(this cloud)** names in `docs/state/now.md`; `cr-<role>-bake<n>` were named by hand before 2026-12-24) | `bin/bake deploy/roles/<role>`, once per bake, which names it in `compute.images` |
 | each wargame's target image, `<folder>-<date>-<time>` | `bin/bake <folder>`, once per bake (`docs/WARGAME-GUIDE.md`); or any image uploaded to the project by hand; picked as the wargame's image on the staff screen, which makes a new version |
 
-The range VMs boot from the baked images with no egress; only `/etc/slot.env`, the management user and the time source come
+The range VMs boot from the baked images and download nothing at boot; only `/etc/slot.env`, the management user and the time source come
 in their user data (§6).
 
 `up` looks both kinds up by one rule: an image `cloud.yaml` or an example's `wargame.json` names that is not `active` in the
@@ -1248,7 +1252,8 @@ write sends `-H "X-CSRFToken: $T"`):
 ```bash
 P=http://$ADDRESS:8000/api/staff/range
 curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/fabric/      # cr-mgmt (DHCP on, no gateway), keypair cr-platform,
-                                  # groups cr-reach/cr-mgmt/cr-senders, platform port cr-platform.mgmt
+                                  # groups cr-reach/cr-mgmt/cr-senders/cr-outside, router cr-outside,
+                                  # platform port cr-platform.mgmt
 curl -s -b jar -H "X-CSRFToken: $T" -X DELETE $P/leftovers/ # stacks beyond max_ranges and left builders (§5.5)
 curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/pool/        # a wargame short of its ready count gets a free number built for it;
                                   # a free ready stack above its count is deleted; a stale or failed free stack
@@ -1365,8 +1370,8 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   `network_data.json` cloud-init configures the NICs from.
 - Each node also has a control port on the fabric's `cr-mgmt`, in the group
   `cr-mgmt`; the infra's is also in `cr-senders`, the only group the collector
-  takes tcp 5140 from (§3.5). Both groups send only to the platform's
-  `cr-reach` and to DHCP, so no range VM reaches the metadata address
+  takes tcp 5140 from (§3.5), and Kali's is also in `cr-outside`, its way to the Internet (§2.6). `cr-mgmt` and `cr-senders`
+  send only to the platform's `cr-reach` and to DHCP, and `cr-outside` to no private or link-local address, so no range VM reaches the metadata address
   169.254.169.254 (§3.5).
 - Each LAN's secured ports are in a security group that admits in from the
   LAN's subnets, from anywhere on a LAN where a port carries an address pair
@@ -1377,7 +1382,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   a lock, before it creates a stack, and hands their ids to the stack; w1
   and w2 take the same three (§3.5). Since 2026-12-11 the edge sends into the dmz only from its own address,
   but its dmz port keeps the pair: without it the dmz LAN's group would differ from the internet's, and a fourth
-  `cr-lan-` group would fill the quota of 10 groups exactly. The rules name CIDRs, not groups, and
+  `cr-lan-` group would be one more to count against the quota (§3.2). The rules name CIDRs, not groups, and
   each stack's LANs are networks of its own, so a shared group opens nothing
   between stacks. Neutron enforces these outside the guest, so root in Kali or
   the WAF cannot change them. The pair `0.0.0.0/0` lets Kali send from any origin address; port

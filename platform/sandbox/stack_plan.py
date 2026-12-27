@@ -386,11 +386,11 @@ class _Wired:
 
 
 def environment(definition: Definition, ports: tuple[Port, ...], role: str, slot: int, upstream: str,
-                collector: str, customers: tuple[str, ...] = (), site: str = "") -> dict[str, str]:
+                collector: str, customers: tuple[str, ...] = (), site: str = "", outside: str = "") -> dict[str, str]:
     wired = _Wired(definition, ports)
     if role == "kali":
         [internet] = [port for port in wired.of("attacker") if port.origins]
-        return {"INTERNET_ADDRESS": internet.address, "ORIGINS": " ".join(internet.extra)}
+        return {"INTERNET_ADDRESS": internet.address, "ORIGINS": " ".join(internet.extra), "OUTSIDE": outside}
     if role == "waf":
         return {"GATEWAY": wired.facing("waf", "edge"), "LOG_SERVER": wired.of("log-server")[0].address,
                 "WARGAME": definition.wargame, "SITE": site, "SITE_UPSTREAM": wired.site_upstream(),
@@ -527,7 +527,7 @@ def relay_of(definition: Definition, role: str) -> tuple[str, int] | None:
 
 
 def plan(definition: Definition, slot: int, origins, chosen_origin: str, collector: str,
-         manager: tuple[str, str] = ("", ""), site: str = "") -> Plan:
+         manager: tuple[str, str] = ("", ""), site: str = "", outside: str = "") -> Plan:
     site = site or site_name(definition.wargame)
     if not attacker_origins(origins):
         raise RangeUnavailable("the declaration names no origin, so Kali would stand on no Internet address")
@@ -540,7 +540,7 @@ def plan(definition: Definition, slot: int, origins, chosen_origin: str, collect
     customers = tuple(address for held in customer_addresses(origins, chosen_origin).values() for address in held)
     nodes = []
     for name, role in definition.nodes.items():
-        env = environment(definition, ports, role, slot, upstream, collector, customers, site)
+        env = environment(definition, ports, role, slot, upstream, collector, customers, site, outside)
         answers = definition.answers.get(name, "")
         nodes.append(Node(name=name, role=role, ports=tuple(port for port in ports if port.node == name),
                           user_data=user_data(name, role, env, collector, manager, answers,

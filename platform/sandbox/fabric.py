@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 from dataclasses import dataclass
 
 from sandbox.declaration import Declaration
@@ -13,9 +14,12 @@ CARRIED = (MANAGEMENT,)
 REACH_GROUP = "cr-reach"
 MANAGEMENT_GROUP = "cr-mgmt"
 SENDERS_GROUP = "cr-senders"
-GROUPS = (REACH_GROUP, MANAGEMENT_GROUP, SENDERS_GROUP)
+OUTSIDE_GROUP = "cr-outside"
+GROUPS = (REACH_GROUP, MANAGEMENT_GROUP, SENDERS_GROUP, OUTSIDE_GROUP)
+ROUTER = "cr-outside"
 LAN_GROUP_PREFIX = "cr-lan-"
-CONFINED_GROUPS = (MANAGEMENT_GROUP, SENDERS_GROUP)
+CONFINED_GROUPS = (MANAGEMENT_GROUP, SENDERS_GROUP, OUTSIDE_GROUP)
+NOT_OUTSIDE = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")
 COLLECTOR_PORT = 5140
 NTP_PORT = 123
 DHCP_SERVER_PORT = 67
@@ -42,6 +46,7 @@ class Plan:
     ntp: bool = False
     collector: bool = False
     notice: bool = False
+    router: bool = False
     confine: tuple[str, ...] = ()
     present: tuple[str, ...] = ()
     drifted: tuple[str, ...] = ()
@@ -49,12 +54,12 @@ class Plan:
     @property
     def made(self) -> tuple[str, ...]:
         return (*self.networks, *(subnet.name for subnet in self.subnets), *((KEYPAIR,) if self.keypair else ()),
-                *self.groups)
+                *self.groups, *((ROUTER,) if self.router else ()))
 
     @property
     def clean(self) -> bool:
         return not (self.networks or self.subnets or self.keypair or self.groups
-                    or self.reach or self.ntp or self.collector or self.notice or self.confine or self.drifted)
+                    or self.reach or self.ntp or self.collector or self.notice or self.router or self.confine or self.drifted)
 
 
 def network_name(segment: str) -> str:
@@ -113,7 +118,7 @@ def _same_key(one: str, other: str) -> bool:
 
 
 def plan(declaration: Declaration, networks: list, subnets: list, keypairs: list,
-         public_key: str, groups: list = (), reached: bool = True,
+         public_key: str, groups: list = (), reached: bool = True, routed: bool = True,
          inside: dict[str, str] | None = None) -> Plan:
     want = wanted(declaration, inside or {})
     segments = carried(declaration)
@@ -156,6 +161,7 @@ def plan(declaration: Declaration, networks: list, subnets: list, keypairs: list
         ntp=not _admits(named[REACH_GROUP], named[MANAGEMENT_GROUP], ntp_rule),
         collector=not _admits(named[REACH_GROUP], named[SENDERS_GROUP], collector_rule),
         notice=not _admits(named[REACH_GROUP], named[SENDERS_GROUP], notice_rule),
+        router=not routed,
         confine=tuple(name for name in CONFINED_GROUPS if len(named[name]) == 1 and len(named[REACH_GROUP]) == 1
                       and (stray_egress(named[name][0], named[REACH_GROUP][0]["id"])
                            or missing_egress(named[name][0], named[REACH_GROUP][0]["id"]))),
@@ -202,7 +208,21 @@ def _admits(reach: list[dict], remote: list[dict], rule) -> bool:
                for found in reach[0].get("security_group_rules") or [])
 
 
-def egress_rules(group: str, reach: str) -> list[dict]:
+def outside_gateway(management: str) -> str:
+    return str(ipaddress.ip_network(management)[-2])
+
+
+def outside_networks() -> list[str]:
+    left = [ipaddress.ip_network(ANYWHERE[0])]
+    for inside in map(ipaddress.ip_network, NOT_OUTSIDE):
+        left = [part for held in left for part in (held.address_exclude(inside) if inside.subnet_of(held) else (held,))]
+    return [str(network) for network in sorted(left)]
+
+
+def egress_rules(name: str, group: str, reach: str) -> list[dict]:
+    if name == OUTSIDE_GROUP:
+        return [{"security_group_id": group, "direction": "egress", "ethertype": "IPv4", "remote_ip_prefix": network}
+                for network in outside_networks()]
     return [{"security_group_id": group, "direction": "egress", "ethertype": "IPv4", "remote_group_id": reach},
             {"security_group_id": group, "direction": "egress", "ethertype": "IPv4", "protocol": "udp",
              "port_range_min": DHCP_SERVER_PORT, "port_range_max": DHCP_SERVER_PORT}]
@@ -218,10 +238,10 @@ def _egress_of(group: dict) -> list[dict]:
 
 
 def stray_egress(group: dict, reach: str) -> list[str]:
-    wanted = {_egress_shape(rule) for rule in egress_rules(group["id"], reach)}
+    wanted = {_egress_shape(rule) for rule in egress_rules(group["name"], group["id"], reach)}
     return [rule["id"] for rule in _egress_of(group) if _egress_shape(rule) not in wanted]
 
 
 def missing_egress(group: dict, reach: str) -> list[dict]:
     found = {_egress_shape(rule) for rule in _egress_of(group)}
-    return [rule for rule in egress_rules(group["id"], reach) if _egress_shape(rule) not in found]
+    return [rule for rule in egress_rules(group["name"], group["id"], reach) if _egress_shape(rule) not in found]

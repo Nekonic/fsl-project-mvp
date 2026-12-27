@@ -51,7 +51,7 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 | 항목 | 조건 |
 |---|---|
 | 서비스 | Keystone, Glance, Nova, Placement, Neutron, Heat |
-| 외부 네트워크 | 인터넷에 연결되어 있고, floating IP를 1개 더 만들 수 있음. 없으면 [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)를 보고 만듦 |
+| 외부 네트워크 | 인터넷에 연결되어 있고, 쓸 수 있는 IP가 2개 더 있음(플랫폼 VM, Kali의 인터넷 연결용 라우터). 없으면 [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)를 보고 만듦 |
 | 컨트롤러 노드 | `openstack` 명령과 `/etc/kolla/admin-openrc.sh`가 있음 |
 | 네트워크 연결 | 컨트롤러 노드와 부원 PC에서 floating IP로, 플랫폼 VM에서 OpenStack public API로 접속할 수 있음 |
 
@@ -77,7 +77,7 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
    openstack project create fsl-range
    openstack user create --project fsl-range --password "$PASSWORD" fsl-range
    openstack role add --project fsl-range --user fsl-range member
-   openstack quota set --instances 12 --cores 13 --ram 30720 fsl-range
+   openstack quota set --instances 12 --cores 13 --ram 30720 --secgroups 20 fsl-range
    openstack flavor create --vcpus 2 --ram 8192 --disk 60 dba.platform
    openstack flavor create --vcpus 2 --ram 4096 --disk 30 m1.medium
    openstack flavor create --vcpus 1 --ram 2048 --disk 30 dba.small

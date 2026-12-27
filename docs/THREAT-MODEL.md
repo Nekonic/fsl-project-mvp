@@ -366,6 +366,10 @@ guest, so root on kali cannot change it:
   stacks.
 - Every control port is in `cr-mgmt`, which admits only `cr-reach`, the
   platform. Kali reaches no other stack's VM and no service on `cr-mgmt`.
+- Kali alone of a range reaches the Internet, through the fabric's router `cr-outside` (the user, 2026-12-01 and 2026-12-27). The
+  group `cr-outside` on its control port sends to no private or link-local address, so root on kali cannot reach the club's
+  networks, the cloud's API or another range that way. An attack on an outside address would leave from the external network's
+  address: the Agents' prompt keeps them inside the range, and a learner is a known club member whose commands are recorded.
 - `cr-mgmt` and `cr-senders` send only to `cr-reach` and to DHCP (udp 67);
   the fabric deletes the allow-all egress Neutron gives a new group, on
   groups already standing too (`sandbox/fabric.py`, `CONFINED_GROUPS`). DHCP
@@ -404,11 +408,11 @@ What is tested:
   network other than `internet` and `cr-mgmt`, the WAF or the target with a
   way out but through the router, anything but the WAF and the target on the
   web LAN, the stack's `mgmt` admitting more than the WAF's
-  logs, a control port off `cr-mgmt` or a range VM other than the infra in
-  `cr-senders`. `platform/tests/seams/test_openstack_networks.py` checks that
-  the fabric confines the egress of `cr-mgmt` and `cr-senders`.
+  logs, a control port off `cr-mgmt`, a range VM other than the infra in
+  `cr-senders` or one other than kali in `cr-outside`. `platform/tests/seams/test_openstack_networks.py` checks that
+  the fabric confines the egress of `cr-mgmt`, `cr-senders` and `cr-outside`.
 - `test/test_range_isolation.py` checks a live stack from kali, the WAF and the
-  target's app container: none reaches the platform, the Internet or the metadata service;
+  target's app container: none reaches the platform or the metadata service, and kali alone reaches the Internet;
   kali reaches its range's site `w<n>.<site domain>` (the router's public address) and neither the target
   behind it nor the WAF's private address (a SYN scan, which runs as root,
   reads it filtered); ping and traceroute to 121.134.88.42 answer; kali finds

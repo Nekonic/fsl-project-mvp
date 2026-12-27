@@ -55,6 +55,12 @@ DELETE_RULE = "DELETE {neutron}/v2.0/security-group-rules/{rule}"
 DELETE_GROUP = "DELETE {neutron}/v2.0/security-groups/{group}"
 CREATE_PORT = "POST {neutron}/v2.0/ports"
 DELETE_PORT = "DELETE {neutron}/v2.0/ports/{port}"
+ROUTERS = "GET {neutron}/v2.0/routers?project_id={project}"
+EXTERNAL_NETWORKS = "GET {neutron}/v2.0/networks?router:external=true"
+CREATE_ROUTER = "POST {neutron}/v2.0/routers"
+DELETE_ROUTER = "DELETE {neutron}/v2.0/routers/{router}"
+JOIN_ROUTER = "PUT {neutron}/v2.0/routers/{router}/add_router_interface"
+LEAVE_ROUTER = "PUT {neutron}/v2.0/routers/{router}/remove_router_interface"
 ATTACH = "POST {nova}/servers/{server}/os-interface"
 STACKS = "GET {heat}/stacks?tags=" + "cr-range"
 CREATE_STACK = "POST {heat}/stacks"
@@ -62,7 +68,7 @@ DELETE_STACK = "DELETE {heat}/stacks/{name}/{stack}"
 
 DELETES = {
     "subnet": DELETE_SUBNET, "network": DELETE_NETWORK, "keypair": DELETE_KEYPAIR,
-    "group": DELETE_GROUP, "port": DELETE_PORT,
+    "group": DELETE_GROUP, "port": DELETE_PORT, "router": DELETE_ROUTER,
 }
 
 FIXED = "OS-EXT-IPS:type"
@@ -140,7 +146,7 @@ SLOT_TAG = "cr.slot={slot}"
 WARGAME_TAG = "cr.wargame="
 DIGEST_TAG = "cr.digest="
 CONTROL = "control"
-STACK_PARAMETERS = ("key_name", "control_network", "control_group", "senders_group")
+STACK_PARAMETERS = ("key_name", "control_network", "control_group", "senders_group", "outside_group")
 
 
 def stack_name(slot: int) -> str:
@@ -206,6 +212,8 @@ def template(plan: stack_plan.Plan, availability_zone: str = "") -> dict:
         control_groups = [{"get_param": "control_group"}]
         if node.role == "infra":
             control_groups.append({"get_param": "senders_group"})
+        if node.role == "kali":
+            control_groups.append({"get_param": "outside_group"})
         resources[f"port_{node.name}_{CONTROL}"] = {"type": "OS::Neutron::Port", "properties": {
             "name": f"{prefix}-{node.name}-{CONTROL}", "network": {"get_param": "control_network"},
             "security_groups": control_groups, "tags": _tags(plan, node=node.name, lan=CONTROL)},
@@ -921,13 +929,13 @@ class OpenStack:
     def plan_fabric(self) -> fabric.Plan:
         standing_networks, subnets, keypairs, groups = self._fabric_standing()
         return fabric.plan(self.declared, standing_networks, subnets, keypairs, self._public_key(),
-                           groups, self._reached(standing_networks), self.build.inside)
+                           groups, self._reached(standing_networks), self._routed(standing_networks), self.build.inside)
 
     def ensure_fabric(self) -> fabric.Plan:
         public_key = self._public_key(make=True)
         standing_networks, subnets, keypairs, groups = self._fabric_standing()
         plan = fabric.plan(self.declared, standing_networks, subnets, keypairs, public_key,
-                           groups, self._reached(standing_networks), self.build.inside)
+                           groups, self._reached(standing_networks), self._routed(standing_networks), self.build.inside)
         if plan.drifted:
             raise Drifted("; ".join(plan.drifted))
         carriers = {segment: network["id"] for segment, network in fabric.bound(self.declared, standing_networks).items()}
@@ -964,8 +972,41 @@ class OpenStack:
                 self._confine(held[name], named[fabric.REACH_GROUP])
         if plan.reach:
             self._attach(carriers[fabric.MANAGEMENT], named[fabric.REACH_GROUP])
+        if plan.router:
+            self._route_outside(carriers[fabric.MANAGEMENT])
         self._shape = None
         return plan
+
+    def _router(self) -> dict | None:
+        return next((router for router in self._all(ROUTERS, "routers") if router["name"] == fabric.ROUTER), None)
+
+    def _router_ports(self, network: str, router: dict) -> list[dict]:
+        return [port for port in self._all(PORTS, "ports", network=network) if port.get("device_id") == router["id"]]
+
+    def _routed(self, standing_networks: list) -> bool:
+        management = fabric.bound(self.declared, standing_networks).get(fabric.MANAGEMENT)
+        router = self._router()
+        return bool(management and router and self._router_ports(management["id"], router))
+
+    def _external_network(self) -> str:
+        used = [(router.get("external_gateway_info") or {}).get("network_id") for router in self._all(ROUTERS, "routers")]
+        found = [network for network in used if network] or [
+            network["id"] for network in self._all(EXTERNAL_NETWORKS, "networks")]
+        if not found:
+            raise RangeUnavailable("the project sees no external network, so Kali would have no way to the Internet")
+        return found[0]
+
+    def _route_outside(self, network: str) -> None:
+        router = self._router() or self.get(self._call(CREATE_ROUTER), {"router": {
+            "name": fabric.ROUTER, "external_gateway_info": {"network_id": self._external_network()}}})["router"]
+        for left in self._all(PORTS, "ports", network=network):
+            if left.get("name") == fabric.ROUTER and _detached(left):
+                self.get(self._call(DELETE_PORT, port=left["id"]))
+        port = self.get(self._call(CREATE_PORT), {"port": {
+            "network_id": network, "name": fabric.ROUTER,
+            "fixed_ips": [{"ip_address": fabric.outside_gateway(self.build.inside[fabric.MANAGEMENT])}],
+        }})["port"]["id"]
+        self.get(self._call(JOIN_ROUTER, router=router["id"]), {"port_id": port})
 
     def _confine(self, group: dict, reach: str) -> None:
         for rule in fabric.stray_egress(group, reach):
@@ -1003,6 +1044,7 @@ class OpenStack:
     def teardown_fabric(self) -> list[tuple[str, str]]:
         standing_networks, subnets, keypairs, groups = self._fabric_standing()
         own = []
+        router = self._router()
         for network in standing_networks:
             if fabric.segment_of(network) is None:
                 continue
@@ -1016,6 +1058,11 @@ class OpenStack:
                     f"{len(standing)} server port(s) still stand on "
                     f"{network['name']}; delete those servers first"
                 )
+        if router is not None:
+            for network in standing_networks:
+                for port in self._router_ports(network["id"], router) if fabric.segment_of(network) is not None else ():
+                    self.get(self._call(LEAVE_ROUTER, router=router["id"]), {"port_id": port["id"]})
+            own.append(("router", router["id"]))
         steps = own + fabric.teardown(self.declared, standing_networks, subnets, keypairs, groups)
         for kind, ident in steps:
             self.get(self._call(DELETES[kind], **{kind: ident}))
@@ -1079,7 +1126,9 @@ class OpenStack:
     def _sandbox(self, wargame: str, collector: str) -> stack_plan.Plan:
         return stack_plan.plan(self._definition(wargame), self.slot, self.declared.origins,
                             self.declared.default_origin, collector, (self._reaching().ssh_user, self._public_key()),
-                            site_name(wargame, self.build.site_domain))
+                            site_name(wargame, self.build.site_domain),
+                            fabric.outside_gateway(self.build.inside[fabric.MANAGEMENT])
+                            if self.build.inside.get(fabric.MANAGEMENT) else "")
 
     def _chosen(self, plan: stack_plan.Plan) -> dict[str, str]:
         roles = sorted({node.role for node in plan.nodes})
@@ -1288,12 +1337,13 @@ class OpenStack:
         standing_networks, _, _, groups = self._fabric_standing()
         management = fabric.bound(self.declared, standing_networks).get(fabric.MANAGEMENT)
         named = {group["name"]: group["id"] for group in groups}
-        missing = [name for name in (fabric.MANAGEMENT_GROUP, fabric.SENDERS_GROUP) if name not in named]
+        missing = [name for name in (fabric.MANAGEMENT_GROUP, fabric.SENDERS_GROUP, fabric.OUTSIDE_GROUP) if name not in named]
         if management is None or missing:
             raise Drifted(f"the fabric has no {fabric.MANAGEMENT} network or no security group "
                           f"{', '.join(missing) or '-'}; build the fabric first")
         return {"key_name": fabric.KEYPAIR, "control_network": management["id"],
-                "control_group": named[fabric.MANAGEMENT_GROUP], "senders_group": named[fabric.SENDERS_GROUP]}
+                "control_group": named[fabric.MANAGEMENT_GROUP], "senders_group": named[fabric.SENDERS_GROUP],
+                "outside_group": named[fabric.OUTSIDE_GROUP]}
 
     def _delete(self, stack: str) -> None:
         _held.pop(self._key, None)
