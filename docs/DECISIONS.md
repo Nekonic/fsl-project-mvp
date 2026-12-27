@@ -22830,6 +22830,10 @@ installing packages worked, and it did not: a range had no way out. On 2026-12-2
   what is not for that router or a connected network through table 100.
 - Rejected: an allowlist of download sites through a proxy (`sudo` drops the variables, and a tool aimed at the target would go
   through the proxy), a floating IP per Kali (one address per range, and open from outside).
+- Kali can send an attack to any public address, and nothing stops it. Offered an allowlist behind an nginx that reads the name a
+  connection asks for, the user ruled the same day: "아니 그건 그냥 뭐 어쩔수없는거고 인가된 사용자 중에서도 특정되니까 그 사용자가
+  감수하는거지". Only accounts staff approved get a Kali, and `commands-<slot>` holds each command with its time, so the round's
+  record names the account that ran it.
 
 ## 2026-12-27 — The red memo lists the objectives alone (user-orders #307)
 
