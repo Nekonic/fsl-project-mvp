@@ -355,7 +355,7 @@ LANs has a Neutron router. The fabric's router `cr-outside` joins `cr-mgmt` at i
 NAT to the external network. Kali's control port is also in the group `cr-outside`, whose egress goes to every address but
 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and 169.254.0.0/16, so root on Kali reaches no private network, no other range and no
 metadata address through it. Kali's `slot-boot` keeps the range's router on the `internet` NIC and sends the rest through
-`cr-outside`; its names come from 1.1.1.1 and 8.8.8.8. The WAF, the infra and the target have no way out: their control ports
+`cr-outside`; its names come from 8.8.8.8, then 1.1.1.1. The WAF, the infra and the target have no way out: their control ports
 reach only the platform and DHCP (§3.5). `test/test_range_isolation.py` checks both (§8).
 
 ## 3. Project, user, quotas, flavors, keys, groups, images
