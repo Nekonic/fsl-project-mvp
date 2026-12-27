@@ -98,6 +98,15 @@ describe("the result page", () => {
     expect(screen.getAllByText(t("mark.yes")).length).toBeGreaterThan(0);
   });
 
+  it("names the round's problem", async () => {
+    openResult({
+      [`GET /api/rounds/${ROUND}/`]: () => json(round({ problem: 20 })),
+      "GET /api/problems/20/": () => json({ id: 20, title: "Named problem" }),
+    });
+    await vi.waitFor(() => expect(head()).toContain("Named problem"));
+    expect(head()).toContain(t("round.name", { round: ROUND }));
+  });
+
   it("counts down to the judge by the server's clock", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const ahead = Date.now() + 3_600_000;

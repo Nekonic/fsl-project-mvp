@@ -14,7 +14,7 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, Hero, Loading, Notice, PageBody, Stack, type Crumb } from "../ui";
-import { botFailed, closeWarningOf, endReasonText } from "./roundText";
+import { botFailed, closeWarningOf, endReasonText, roundTitle } from "./roundText";
 import { useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRound, rememberedAllocation, rememberedEndReason, rememberedRound, rememberedScore } from "../roundMemory";
 
@@ -102,7 +102,9 @@ export function Result({ params }: PageProps) {
   const waiting = useScoreWaiting(round, side);
   const read = useScoreRead(round);
   const score = read.data || read.error ? read : { ...read, data: rememberedScore(round) };
-  const painted = Boolean(shown) && (scoreAnswered(score, waiting, over) || (over && Boolean(waiting)));
+  const problem = useResource("/api/problems/{problem_id}/", shown?.problem ? { params: { problem_id: shown.problem } } : null);
+  const named = !shown?.problem || Boolean(problem.data ?? problem.error);
+  const painted = Boolean(shown) && named && (scoreAnswered(score, waiting, over) || (over && Boolean(waiting)));
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const closingFor = useSecondsWhile(close.busy);
   const open = allocation && !allocation.closed ? allocation : undefined;
@@ -124,7 +126,7 @@ export function Result({ params }: PageProps) {
       {shown && painted && (
         <Hero
           title={t("round.name", { round })}
-          lead={over && endReasonOfResult(shown, round) ? [endReasonOfResult(shown, round)] : []}
+          lead={[roundTitle({ problem_title: problem.data?.title ?? null, wargame: shown.wargame }), over && endReasonOfResult(shown, round)].filter(Boolean)}
           actions={<>
             {over && allocationAnswered && nextRound}
             {logsAsked && logs.data && <Button href={to.logs(round)}>{t("result.see_logs")}</Button>}

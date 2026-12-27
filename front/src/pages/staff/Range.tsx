@@ -134,8 +134,9 @@ function OperationsCard({ onRange, onPool }: { onRange: (slots: SlotLine[]) => v
   const [refilling, setRefilling] = useState(0);
   const dirty = standing.data?.clean === false;
   const created = built?.created ?? [];
-  const groups: Array<{ title?: "range.fabric"; operations: Operation[] }> = [
+  const groups: Array<{ title: "range.whole" | "range.fabric"; operations: Operation[] }> = [
     {
+      title: "range.whole",
       operations: [
         {
           id: "fill", tone: "primary", send: async () => {
@@ -174,7 +175,7 @@ function OperationsCard({ onRange, onPool }: { onRange: (slots: SlotLine[]) => v
   return (
     <Card>
       {groups.map((group) => (
-        <OpRow key={group.title ?? ""} title={group.title && t(group.title)} actions={group.operations.map((operation) => (
+        <OpRow key={group.title} title={t(group.title)} actions={group.operations.map((operation) => (
           <Button key={operation.id} small tone={operation.tone} busy={busy === operation.id} disabled={busy !== undefined && busy !== operation.id}
             onClick={() => void run(operation)}>
             {tFor("range.op", operation.id)}

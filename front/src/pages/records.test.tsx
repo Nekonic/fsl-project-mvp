@@ -135,7 +135,7 @@ describe("a record's page", () => {
   it.each([
     ["both players of a 1:1 round", { attack_player: "red-one", defence_player: "blue-one" }, "공격 플레이어 red-one방어 플레이어 blue-one"],
     ["the player it knows", { attack_player: null, defence_player: "blue-one" }, "방어 플레이어 blue-one"],
-    ["the Agent and its level", { matchup: "def_vs_bot", steps: { attack: "2" }, defence_player: "blue-one" }, "공격 Agent 2단계방어 플레이어 blue-one"],
+    ["the Agent and its level", { matchup: "def_vs_bot", steps: { attack: "2" }, defence_player: "blue-one" }, "2단계 공격 Agent방어 플레이어 blue-one"],
     ["the Agent alone where no level was kept", { matchup: "atk_vs_bot", attack_player: "red-one" }, "공격 플레이어 red-one방어 Agent"],
   ])("names how the round ended and %s", async (_who, more, players) => {
     served(line(41, { end_reason: "defender_failed", score, ...more }));

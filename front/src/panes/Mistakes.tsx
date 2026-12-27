@@ -24,5 +24,5 @@ export interface MistakeLine {
 }
 
 export function mistakeLines(made: MistakeMade[]): MistakeLine[] {
-  return made.flatMap((one, at) => one.kinds.map((kind) => ({ line: `${at + 1}. ${clock(one.at)} ${mistakeText(one, kind)}` })));
+  return made.map((one, at) => ({ line: `${at + 1}. ${clock(one.at)} ${one.kinds.map((kind) => mistakeText(one, kind)).join(" / ")}` }));
 }

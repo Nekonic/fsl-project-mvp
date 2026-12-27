@@ -54,7 +54,7 @@ describe("the console's header", () => {
     const agent = { ...human("attack", null), client: "bot", bot_name: "claude-code", step: "2", bot_run: "running" };
     serveRound({ round: { matchup: "def_vs_bot", players: [agent, human("defence", "blue-player")] } });
     openConsole("defence");
-    const name = t("round.player_bot", { name: tFor("bot_step", "2") });
+    const name = t("lobby.player.step", { step: tFor("bot_step", "2") });
     expect((await bar(name)).querySelector(".roundbar-fact")?.textContent).toBe(`${t("round.opponent")}${name}`);
   });
 
@@ -509,6 +509,16 @@ describe("the sandbox console", () => {
     expect(screen.queryByText("Scan the ports")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: t("pane.terminal_kali") }));
     expect(await screen.findByText("Scan the ports")).toBeTruthy();
+  });
+
+  it("keeps the memo closed when the other side's tool is opened", async () => {
+    serveRound({ round: { matchup: "sandbox" } });
+    openConsole("defence", "learner");
+    await waitFor(() => expect(document.querySelector(".memo-card")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: t("memo.close") }));
+    fireEvent.click(screen.getByRole("tab", { name: t("pane.terminal_kali") }));
+    await settled();
+    expect(document.querySelector(".memo-card")).toBeNull();
   });
 });
 

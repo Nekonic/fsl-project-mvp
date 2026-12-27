@@ -162,3 +162,13 @@ def test_a_member_s_round_stream_says_so_when_a_round_with_an_open_seat_or_one_o
     lifecycle.discard_round(made)
 
     assert next_state(chunks) == {"settled": False}
+
+
+def test_a_member_s_round_stream_says_so_when_a_range_of_theirs_is_returned(as_learner, cloud, learner):
+    held = allocations.open_allocation(learner, "w1")
+    _, chunks = opened(as_learner, "/api/rounds/stream/")
+    next(chunks)
+
+    allocations.close_allocation(held, by=learner)
+
+    assert next_state(chunks) == {"settled": False}

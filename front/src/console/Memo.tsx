@@ -9,22 +9,20 @@ export type MemoView = "closed" | "summary" | "body";
 
 const VIEWS: MemoView[] = ["closed", "summary", "body"];
 
-export function memoKey(side: Side): string {
-  return `cr.console.memo.${side}`;
-}
+const MEMO_KEY = "cr.console.memo";
 
-export function readMemoView(side: Side): MemoView {
+export function readMemoView(): MemoView {
   try {
-    const held = globalThis.localStorage?.getItem(memoKey(side));
+    const held = globalThis.localStorage?.getItem(MEMO_KEY);
     return VIEWS.find((view) => view === held) ?? "summary";
   } catch {
     return "summary";
   }
 }
 
-function writeMemoView(side: Side, view: MemoView): void {
+function writeMemoView(view: MemoView): void {
   try {
-    globalThis.localStorage?.setItem(memoKey(side), view);
+    globalThis.localStorage?.setItem(MEMO_KEY, view);
   } catch {
     return;
   }
@@ -40,13 +38,13 @@ function MemoTool({ icon, label, onPress }: { icon: IconName; label: string; onP
 }
 
 export function Memo({ round, side }: { round: number; side: Side }) {
-  const [view, setView] = useState<MemoView>(() => readMemoView(side));
+  const [view, setView] = useState<MemoView>(readMemoView);
   const { problem, address, error } = useRoundBrief(round, side);
   const missions = useMissions(round, side === "attack");
   const count = missionCount(missions);
   const show = (next: MemoView) => {
     setView(next);
-    writeMemoView(side, next);
+    writeMemoView(next);
   };
   const escape = (event: KeyboardEvent) => {
     if (event.key === "Escape") show("closed");

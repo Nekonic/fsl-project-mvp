@@ -54,7 +54,7 @@ http {{
         location ~ /slow-file$ {{ add_header X-Accel-Buffering no; limit_rate 500; root /given; try_files /slow-stream =404; }}
         location ~ /linked$ {{
             default_type text/html;
-            return 200 '<a href="/a"></a><img src="/b"><form action="/c"></form><a href="https://{SITE}/d"></a><input value="https://{SITE}/e">';
+            return 200 '<a href="/a"></a><img src="/b"><form action="/c"></form><a href="https://{SITE}/d"></a><input value="https://{SITE}/e"><style>src:url(/f.woff2)</style>';
         }}
         location ~ /moved$ {{ return 302 https://{SITE}/after/; }}
     }}
@@ -246,7 +246,7 @@ def test_the_site_pane_s_links_and_redirects_stay_in_the_pane(browse):
 
     assert browse(f"{pane}/linked").text == (
         f'<a href="{pane}/a"></a><img src="{pane}/b"><form action="{pane}/c"></form><a href="{pane}/d"></a>'
-        f'<input value="https://{SITE}/e">')
+        f'<input value="https://{SITE}/e"><style>src:url({pane}/f.woff2)</style>')
     assert where(browse(f"{pane}/moved")) == (302, f"{pane}/after/")
 
 

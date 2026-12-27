@@ -355,9 +355,7 @@ export function wargameFieldName(path: string): string {
 }
 
 export function entrySummary(entry: RequestEntry): string {
-  if (entry.tool) return commandText(entry.tool, entry.args);
-  const request = entry.request;
-  return request ? `${request.method ?? "GET"} ${request.path ?? ""}` : "";
+  return entry.tool ? commandText(entry.tool, entry.args) : requestText(entry.request).split("\n")[0]!;
 }
 
 export function entryLabel(entry: RequestEntry): string {

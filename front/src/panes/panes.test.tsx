@@ -471,8 +471,7 @@ describe("the score", () => {
     render(<ScoreReport score={report({ mistakes, mistakes_allowed: 3 })} />);
     for (const line of [
       `1. 00:47 ${t("mistakes.customer_refused")}: 175.192.0.11`,
-      `2. 00:48 ${t("mistakes.customer_denied")}: 73.0.0.11`,
-      `2. 00:48 ${t("mistakes.replay_refused")}: GET /search/?q=hello`,
+      `2. 00:48 ${t("mistakes.customer_denied")}: 73.0.0.11 / ${t("mistakes.replay_refused")}: GET /search/?q=hello`,
       `3. 00:49 ${t("mistakes.replay_refused")}`,
       `4. 00:50 ${t("mistakes.ids_alerted")}`,
     ]) expect(screen.getByText(line)).toBeTruthy();

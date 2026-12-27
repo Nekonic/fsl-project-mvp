@@ -56,7 +56,7 @@ function opponentOf(line: RecordLine, username: string | undefined): string {
 function whoPlayed(line: RecordLine): string[] {
   return SIDES.map((side) => {
     const step = line.steps[side];
-    if (side === AGENT_SIDE[line.matchup]) return [tFor("matchup", line.matchup), step && tFor("bot_step", step)].filter(Boolean).join(" ");
+    if (side === AGENT_SIDE[line.matchup]) return [step && tFor("bot_step", step), tFor("matchup", line.matchup)].filter(Boolean).join(" ");
     const player = playerOf(line, side);
     return player && `${t(`col.${side}_player`)} ${player}`;
   }).filter(Boolean);

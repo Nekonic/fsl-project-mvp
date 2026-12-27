@@ -129,7 +129,12 @@ function AccountsCard({ section, accounts, onChanged, onRemoved, onAdded }: Acco
     },
     reset: {
       key: "reset", label: t("users.col.password"), kind: "nowrap", width: RESET_COLUMN_WIDTH,
-      cell: (account) => account.is_staff ? null : issued[account.username] ? <Text mono tone="heading">{issued[account.username]}</Text> : (
+      cell: (account) => account.is_staff ? null : issued[account.username] ? (
+        <Stack gap="sm">
+          <Text mono tone="heading">{issued[account.username]}</Text>
+          <Text small>{t("users.temporary_once")}</Text>
+        </Stack>
+      ) : (
         <RowActions error={reset.errorFor(account.username) && errorText(reset.errorFor(account.username))}>
           <ConfirmButton small busy={reset.busyFor(account.username)} confirm={t("users.reset_confirm")}
             onConfirm={() => void resetFor(account)}>

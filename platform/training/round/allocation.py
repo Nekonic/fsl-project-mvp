@@ -194,6 +194,7 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
             closed=timezone.now(), closed_reason=closed_reason or reason))
     held.refresh_from_db()
     deadlines.allocation_closed(held, holding)
+    deadlines.rounds_changed({held.opened_by_id})
     if behind:
         background.run(f"closing allocation {held.pk}", lambda: finish_closing(
             Allocation.objects.get(pk=held.pk), closed, holding, rebuild))

@@ -454,6 +454,17 @@ describe("the check of a wargame", () => {
     await waitFor(() => expect(FakeEventSource.liveAt(CHECK_STREAM)).toBeUndefined());
   });
 
+  it.each([
+    [[], "range"],
+    [["range_ready", "check_clean"], "requests"],
+    [["range_ready", "benign_answered"], "results"],
+  ] as const)("says beside the time what a running check does once %j are told", async (codes, stage) => {
+    const lines = codes.map((code) => ({ code, subject: "", passed: true, detail: "", note: "", params: {} }));
+    const { root } = await opened({}, { check: { ...CHECK, state: "running", check_state: "unchecked", lines } });
+    const actions = button(panel(root, "check"), t("staff.wargame.check")).parentElement!;
+    await waitFor(() => expect(actions.textContent).toContain(t(`staff.wargame.check_stage.${stage}`)));
+  });
+
   it("counts from the press, in place of the last result, while the cloud is still asked for the range", async () => {
     let refuse = () => undefined as void;
     const { root } = await opened({ "POST check/": () => new Promise((resolve) => { refuse = () => resolve(refusal(503, "range_unavailable")); }) });

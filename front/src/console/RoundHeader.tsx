@@ -63,7 +63,7 @@ export function useRound(round: number) {
 type PlayerLine = Schemas["PlayerLine"];
 
 function playerWho(player: PlayerLine): string {
-  if (player.client === "bot") return t("round.player_bot", { name: player.step ? tFor("bot_step", player.step) : player.bot_name });
+  if (player.client === "bot") return player.step ? t("lobby.player.step", { step: tFor("bot_step", player.step) }) : t("round.player_bot", { name: player.bot_name });
   return player.username ?? "";
 }
 

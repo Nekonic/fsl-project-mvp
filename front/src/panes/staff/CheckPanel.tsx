@@ -7,10 +7,18 @@ import { useCheckElapsed, type useWargameCheck } from "./wargameRange";
 
 export type Checking = ReturnType<typeof useWargameCheck>;
 
+function checkStage(lines: CheckLine[]): string {
+  if (!lines.length) return "range";
+  return lines.some((line) => checkGroupOf(line) === "benign_answered" || checkGroupOf(line) === "attack_alerted") ? "results" : "requests";
+}
+
 function CheckState({ checking }: { checking: Checking }) {
   const check = checking.check;
   const elapsed = useCheckElapsed(check, checking.busy);
-  if (elapsed !== null) return <Badge tone="warn">{t("staff.wargame.check_running", { elapsed })}</Badge>;
+  if (elapsed !== null) return <>
+    <Badge tone="warn">{t("staff.wargame.check_running", { elapsed })}</Badge>
+    {check?.state === "running" && <Text>{tFor("staff.wargame.check_stage", checkStage(check.lines))}</Text>}
+  </>;
   if (!check) return null;
   const state = checkStateWord(check.check_state);
   return <>
