@@ -13,7 +13,7 @@ BOARD = "board"
 SITE = plays.site_name("w1")
 ROUTER = "121.134.88.42"
 CLOUD_METADATA = "169.254.169.254"
-INTERNET = ("1.1.1.1", 443)
+INTERNET = ("8.8.8.8", 443)
 LOG_COLLECTOR = re.compile(r'Target="([\d.]+)"')
 UPSTREAM = re.compile(r"^\s*server\s+([\d.]+):(\d+);", re.M)
 HOP = re.compile(r"^\s*\d+\s+(\S+)", re.M)
