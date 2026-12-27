@@ -16,12 +16,12 @@ ALERT_SEARCH = "alerts"
 SESSION_COLUMNS = ("rule_id", "rule", "source_ip", "log_source", "event_type", "url", "status")
 SESSION_SEARCH = "events"
 SESSION_SEARCH_TITLE = "Events"
-SESSION_MAP = "attack-map"
+SESSION_MAP = "source-map"
 SOURCE_PLACE = "source_location"
-ALERTS = 'event_type : "alert"'
+EVERY_REQUEST = 'log_source : "nginx_access"'
 WHOLE_WORLD = {"zoom": 1.15, "center": {"lon": 15, "lat": 22}}
 MAP_VIEW_REFERENCE = "layer_1_source_index_pattern"
-ATTACK_DOT = "#E5484D"
+SOURCE_DOT = "#0969DA"
 DOT_EDGE = "#FFFFFF"
 SETTINGS = {
     "defaultRoute": f"/app/discover#/view/{ALERT_SEARCH}", "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
@@ -469,25 +469,25 @@ def _world_layer():
     }
 
 
-def _attack_layer():
+def _source_layer():
     return {
-        "id": "sources", "label": strings.line("kibana.map.source_ip"), "type": "GEOJSON_VECTOR", "joins": [], "alpha": 0.8, "visible": True,
+        "id": "sources", "label": strings.line("kibana.map.source_ip"), "type": "GEOJSON_VECTOR", "joins": [], "alpha": 0.7, "visible": True,
         "minZoom": 0, "maxZoom": 24, "includeInFitToBounds": True,
         "sourceDescriptor": {
-            "type": "ES_GEO_GRID", "id": "alerts-by-place", "geoField": SOURCE_PLACE, "requestType": "point",
+            "type": "ES_GEO_GRID", "id": "requests-by-place", "geoField": SOURCE_PLACE, "requestType": "point",
             "resolution": "MOST_FINE", "applyGlobalQuery": True, "applyGlobalTime": True, "applyForceRefresh": True,
             "indexPatternRefName": MAP_VIEW_REFERENCE,
             "metrics": [
-                {"type": "count", "label": strings.line("kibana.map.alerts")},
+                {"type": "count", "label": strings.line("kibana.map.requests")},
                 {"type": "terms", "field": "source_ip", "label": strings.line("kibana.map.source_ip")},
                 {"type": "terms", "field": "src_geo.country_name", "label": strings.line("kibana.map.country")},
             ],
         },
         "style": {"type": "VECTOR", "isTimeAware": True, "properties": {
-            "fillColor": _fixed(color=ATTACK_DOT), "lineColor": _fixed(color=DOT_EDGE), "lineWidth": _fixed(size=1),
+            "fillColor": _fixed(color=SOURCE_DOT), "lineColor": _fixed(color=DOT_EDGE), "lineWidth": _fixed(size=1),
             "icon": _fixed(value="marker"), "iconOrientation": _fixed(orientation=0),
             "iconSize": {"type": "DYNAMIC", "options": {
-                "minSize": 5, "maxSize": 14, "field": {"name": "doc_count", "origin": "source"},
+                "minSize": 4, "maxSize": 24, "field": {"name": "doc_count", "origin": "source"},
                 "fieldMetaOptions": {"isEnabled": False, "sigma": 3},
             }},
             "labelText": _fixed(value=""), "labelColor": _fixed(color="#000000"), "labelSize": _fixed(size=14),
@@ -504,8 +504,8 @@ def session_map(view):
         "attributes": {
             "title": strings.line("kibana.map.title"),
             "description": "",
-            "layerListJSON": json.dumps([_world_layer(), _attack_layer()]),
-            "mapStateJSON": json.dumps({**WHOLE_WORLD, "query": {"language": "kuery", "query": ALERTS}, "filters": [],
+            "layerListJSON": json.dumps([_world_layer(), _source_layer()]),
+            "mapStateJSON": json.dumps({**WHOLE_WORLD, "query": {"language": "kuery", "query": EVERY_REQUEST}, "filters": [],
                                         "settings": {"projection": "mercator"}}),
             "uiStateJSON": json.dumps({"isLayerTOCOpen": False, "openTOCDetails": []}),
         },

@@ -87,7 +87,7 @@ def refusal(method, route, sent, patterns):
     ("POST", ESE, searching(params={"size": 0, "track_total_hits": 1}, timeout="20s", aggs={
         "earliest_timestamp": {"min": {"field": "@timestamp", "format": "strict_date_optional_time"}},
         "latest_timestamp": {"max": {"field": "@timestamp", "format": "strict_date_optional_time"}}})),
-    ("POST", "api/content_management/rpc/get", {"contentTypeId": "map", "id": "attack-map-soc-logs-1", "version": 1}),
+    ("POST", "api/content_management/rpc/get", {"contentTypeId": "map", "id": "source-map-soc-logs-1", "version": 1}),
     ("POST", ESE, searching({"bool": {"filter": [{"exists": {"field": "source_location"}}, {"geo_bounding_box": {
         "source_location": {"top_left": [-180, 85.5], "bottom_right": [180, -66.5]}}}]}}, size=0, aggs=placed())),
     ("POST", ESE, counting(**placed(after={"gridSplit": "6/33/21"}))),
